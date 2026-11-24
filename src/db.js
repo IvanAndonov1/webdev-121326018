@@ -21,10 +21,46 @@ async function initializeDatabase() {
   const schemaPath = path.join(__dirname, '..', 'db', 'schema.sql');
   const schema = fs.readFileSync(schemaPath, 'utf8');
   await pool.query(schema);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      name VARCHAR(255) PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const migrationsDir = path.join(__dirname, '..', 'db', 'migrations');
+  const migrationFiles = fs.readdirSync(migrationsDir)
+    .filter((name) => /^\d+.*\.sql$/.test(name))
+    .sort();
+
+  for (const name of migrationFiles) {
+    const applied = await pool.query(
+      'SELECT 1 FROM schema_migrations WHERE name = $1',
+      [name],
+    );
+    if (applied.rowCount > 0) continue;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(fs.readFileSync(path.join(migrationsDir, name), 'utf8'));
+      await client.query(
+        'INSERT INTO schema_migrations (name) VALUES ($1)',
+        [name],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 }
 
 async function resetDatabase() {
-  await pool.query('TRUNCATE TABLE group_memberships, study_groups, courses, users RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE TABLE study_sessions, group_memberships, study_groups, courses, users RESTART IDENTITY CASCADE');
 }
 
 async function seedDevelopmentData() {
@@ -173,6 +209,138 @@ async function deleteGroup(id, ownerId) {
     : { status: 'forbidden' };
 }
 
+async function getGroupById(id) {
+  const result = await pool.query(
+    `SELECT g.*, u.name AS owner_name, c.code AS course_code, c.title AS course_title
+     FROM study_groups g
+     JOIN users u ON u.id = g.owner_id
+     JOIN courses c ON c.id = g.course_id
+     WHERE g.id = $1`,
+    [id],
+  );
+  return result.rows[0] || null;
+}
+
+async function joinGroup(userId, groupId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [Number(groupId)]);
+    const group = await client.query('SELECT id, max_members FROM study_groups WHERE id = $1', [groupId]);
+    if (group.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return { status: 'not-found' };
+    }
+    const existing = await client.query(
+      'SELECT id FROM group_memberships WHERE user_id = $1 AND group_id = $2',
+      [userId, groupId],
+    );
+    if (existing.rowCount > 0) {
+      await client.query('ROLLBACK');
+      return { status: 'duplicate' };
+    }
+    const count = await client.query(
+      'SELECT COUNT(*)::int AS count FROM group_memberships WHERE group_id = $1',
+      [groupId],
+    );
+    if (count.rows[0].count >= Number(group.rows[0].max_members)) {
+      await client.query('ROLLBACK');
+      return { status: 'full' };
+    }
+    const membership = await client.query(
+      `INSERT INTO group_memberships (user_id, group_id, role)
+       VALUES ($1, $2, 'member') RETURNING id, user_id, group_id, role, joined_at`,
+      [userId, groupId],
+    );
+    await client.query('COMMIT');
+    return { status: 'joined', membership: membership.rows[0] };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505') return { status: 'duplicate' };
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function getUserGroups(userId) {
+  const result = await pool.query(
+    `SELECT g.id, g.name, g.description, g.max_members, g.created_at,
+            g.owner_id, u.name AS owner_name, c.code AS course_code, c.title AS course_title,
+            gm.role, gm.joined_at,
+            (SELECT COUNT(*)::int FROM group_memberships WHERE group_id = g.id) AS member_count
+     FROM group_memberships gm
+     JOIN study_groups g ON g.id = gm.group_id
+     JOIN users u ON u.id = g.owner_id
+     JOIN courses c ON c.id = g.course_id
+     WHERE gm.user_id = $1
+     ORDER BY gm.joined_at DESC, g.id DESC`,
+    [userId],
+  );
+  return result.rows;
+}
+
+async function isGroupMember(userId, groupId) {
+  const group = await pool.query('SELECT id FROM study_groups WHERE id = $1', [groupId]);
+  if (group.rowCount === 0) return { status: 'not-found', isMember: false };
+  const membership = await pool.query(
+    'SELECT 1 FROM group_memberships WHERE user_id = $1 AND group_id = $2',
+    [userId, groupId],
+  );
+  return { status: 'ok', isMember: membership.rowCount > 0 };
+}
+
+async function createSession({ userId, groupId, title, startsAt, endsAt, location }) {
+  const result = await pool.query(
+    `INSERT INTO study_sessions (group_id, created_by, title, starts_at, ends_at, location)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, group_id, created_by, title, starts_at, ends_at, location, created_at, updated_at, cancelled_at`,
+    [groupId, userId, title, startsAt, endsAt, location],
+  );
+  return result.rows[0];
+}
+
+async function getUpcomingSessions(groupId) {
+  const result = await pool.query(
+    `SELECT s.id, s.group_id, s.created_by, s.title, s.starts_at, s.ends_at,
+            s.location, s.created_at, s.updated_at, s.cancelled_at, u.name AS creator_name
+     FROM study_sessions s
+     JOIN users u ON u.id = s.created_by
+     WHERE s.group_id = $1 AND s.cancelled_at IS NULL AND s.ends_at > NOW()
+     ORDER BY s.starts_at ASC, s.id ASC`,
+    [groupId],
+  );
+  return result.rows;
+}
+
+async function getSessionById(sessionId) {
+  const result = await pool.query(
+    'SELECT * FROM study_sessions WHERE id = $1 AND cancelled_at IS NULL',
+    [sessionId],
+  );
+  return result.rows[0] || null;
+}
+
+async function updateSession(sessionId, interval) {
+  const result = await pool.query(
+    `UPDATE study_sessions
+     SET title = $2, starts_at = $3, ends_at = $4, location = $5, updated_at = NOW()
+     WHERE id = $1 AND cancelled_at IS NULL
+     RETURNING id, group_id, created_by, title, starts_at, ends_at, location, created_at, updated_at, cancelled_at`,
+    [sessionId, interval.title, interval.startsAt, interval.endsAt, interval.location],
+  );
+  return result.rows[0] || null;
+}
+
+async function cancelSession(sessionId) {
+  const result = await pool.query(
+    `UPDATE study_sessions SET cancelled_at = NOW(), updated_at = NOW()
+     WHERE id = $1 AND cancelled_at IS NULL RETURNING id`,
+    [sessionId],
+  );
+  return result.rowCount > 0;
+}
+
 module.exports = {
   pool,
   hashPassword,
@@ -184,5 +352,14 @@ module.exports = {
   getGroups,
   createGroup,
   deleteGroup,
+  getGroupById,
+  joinGroup,
+  getUserGroups,
+  isGroupMember,
+  createSession,
+  getUpcomingSessions,
+  getSessionById,
+  updateSession,
+  cancelSession,
   connectionString,
 };

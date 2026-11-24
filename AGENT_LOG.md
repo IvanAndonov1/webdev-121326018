@@ -47,6 +47,43 @@ This file records interactions with AI agents during the Web Development course.
 - **Changed by hand:** Added the app files under `src/`, `public/`, `tests/`, and `db/`, updated GitHub Actions to run PostgreSQL-backed tests and coverage, and corrected the specification and log files to match reality.
 - **Result:** The app is ready for Exercise 2 validation with an explicit database setup, secure session handling, protected routes, and regression tests that cover the required behaviors.
 
+## 2026-11-24 · Exercise 3 implementation plan · awaiting approval
+
+- **Objective:** Complete Exercise 3 end to end for StudySync while preserving Exercise 1 and Exercise 2 behavior.
+- **Selected feature:** PostgreSQL-backed study-group membership and study-session scheduling, with upcoming-session views, rescheduling, cancellation, authorization, model suggestions, and project MCP tools.
+- **Agent/autonomy:** Copilot SDK in VS Code is acting as the implementation agent. The approved scope allows repository implementation and normal tests/commits; it does not authorize secrets, dependencies, applied migration edits, MCP tool changes, auth-rule changes, CI changes, coverage changes, pushes, or destructive cleanup. The plan below is awaiting human approval.
+- **Autonomy boundaries:** Before implementation begins, no application code or migration is changed. After approval, implementation and verification proceed autonomously within this feature scope. Sensitive operations and destructive changes stop for explicit approval.
+
+### Proposed implementation
+
+1. **Database migration:** Add a numbered `002_study_sessions.sql` migration that extends `study_groups` with `max_members`, creates `study_sessions` with `TIMESTAMPTZ` start/end fields and foreign keys, records migration state, and adds membership/session indexes. UTC is the stored convention. A PostgreSQL exclusion constraint on `tstzrange(starts_at, ends_at, '[)')` plus a transaction/advisory lock prevents concurrent overlap in one group; PostgreSQL's btree GiST support will be enabled if available.
+2. **Data access:** Add SQL owners under `src/db.js` or extracted data-access modules for group membership, capacity, session CRUD, upcoming sessions, and conflict-safe inserts/updates. Raw SQL remains outside HTTP and service layers.
+3. **Service layer:** Add `src/services/groups.js`, `src/services/sessions.js`, and a shared typed error module. Services contain interval validation, membership eligibility, duplicate/capacity checks, ownership checks, and conflict translation; they use only data-access functions and expose no Express objects.
+4. **REST API:** Add `/api/groups/:id/join`, `/api/groups/me`, `/api/groups/:id/sessions`, and `PATCH`/`DELETE /api/sessions/:id`. Route handlers read session identity and request structure only, call services, and map domain errors to 401/403/404/409/422/500 as appropriate. Fix the login `next` redirect to allow only safe local destinations.
+5. **Authorization:** Membership is checked for scheduling and all writes use `req.session.user.id`; only `created_by` may reschedule/cancel. A token-to-user map will protect MCP identity.
+6. **Browser UI:** Extend `public/groups.html` and `public/groups.js` with join/member state, upcoming-session loading/empty/error/success states, session scheduling, and creator-only reschedule/cancel controls using `textContent`. Add model suggestion output clearly labeled as a suggestion.
+7. **Model feature:** Add a service module that calls a configured hosted provider with an `AbortSignal` timeout, strict response validation, and deterministic fallback for missing keys, timeout, provider failure/rate limiting, or malformed output. Tests inject a fake client and never call the network.
+8. **MCP integration:** Preserve `find_lecture` and `count_lectures`; add at least `list_groups`, `join_group`, and `list_sessions`, all implemented by calling the shared StudySync services. MCP arguments carry a bearer token, mapped only on the server to a user id.
+9. **Tests:** Add service direct tests and PostgreSQL-backed HTTP integration tests for duplicate/capacity/missing-group/interval/overlap/ownership/unauthenticated cases. Include exact-end, partial, contained, identical, cross-group, and parallel conflict boundaries; database state is asserted after failures. Existing tests and Exercise 1 tools remain in the suite.
+10. **Scheduling conflict rule:** The service performs interval and overlap validation for clear domain errors, while the database exclusion constraint is the final authority for concurrent transactions. Both conflict paths translate to 409 and save no additional interval.
+11. **Documentation and verification:** Update `SPEC.md` with AC-19 through AC-31, real test traceability, architecture, MCP table, and future-criterion pending mappings; add `docs/feature-3.md`, migration/setup docs, and log/usage evidence. Run test, coverage, MCP, Ex2, Ex3, and CI-related checks.
+
+### Planned checkpoints and commits
+
+- Plan review checkpoint: stop here for approval. If requested, record changes and rationale before application edits.
+- Migration/checkpoint: migration mechanism, schema, fresh/upgrade database verification, existing suite, readable diff, commit.
+- Service checkpoint: direct service tests for membership and scheduling rules turn red-to-green, commit.
+- API checkpoint: HTTP integration tests and status-code behavior, commit.
+- UI/model/MCP checkpoints: browser states, fake-model tests, and shared-service MCP tools each commit separately.
+- Final checkpoint: mutation red-to-green evidence, full diff review, logs, checkers, and CI, then push only if approved by GitHub/platform process.
+
+### Planned tests and preservation
+
+- Business rule tests are named with AC identifiers. Genuinely future criteria (such as provider linking and additional screens) remain explicitly marked pending in test titles/spec rather than claimed implemented.
+- Preserved behavior: bcrypt login, session fixation/logout, protected pages, owner-only deletion, seeded PostgreSQL data, Exercise 1 MCP protocol/tools, course/group/membership data, and existing CI jobs/coverage thresholds.
+
+**Plan review status:** not yet reviewed or approved. No implementation work is being claimed as complete.
+
 ## 2026-11-17 · Final Exercise 2 corrections
 
 - **Goal:** Replace SHA-256 password storage with bcrypt, restore the course/group/membership relational model, and enforce study-group ownership authorization without changing Exercise 1 MCP behavior.

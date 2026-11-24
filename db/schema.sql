@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS study_groups (
   owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name VARCHAR(120) NOT NULL,
   description TEXT NOT NULL DEFAULT '',
+  max_members INTEGER NOT NULL DEFAULT 20,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (course_id, name)
 );
