@@ -258,4 +258,12 @@ function createApp() {
   return app;
 }
 
-module.exports = { createApp, requireAuth, requireApiAuth, getSessionSecret, isSecureCookie };
+module.exports = {
+  createApp,
+  requireAuth,
+  requireApiAuth,
+  getSessionSecret,
+  isSecureCookie,
+  safeNextDestination,
+  sendDomainError,
+};

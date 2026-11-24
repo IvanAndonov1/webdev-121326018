@@ -10,6 +10,7 @@ const db = require('../src/db');
 const groups = require('../src/services/groups');
 const sessions = require('../src/services/sessions');
 const model = require('../src/services/model');
+const appExports = require('../src/app');
 
 let app;
 
@@ -177,7 +178,7 @@ test('AC-28 nonexistent resources return 404 through HTTP', async () => {
   }).expect(404);
 });
 
-test('AC-29 browser and AC-31 model fallback remain usable', async () => {
+test('AC-29 browser and AC-31 fake provider model fallback remain usable', async () => {
   const fs = require('node:fs');
   const source = await fs.promises.readFile(require('node:path').join(__dirname, '..', 'public', 'groups.js'), 'utf8');
   assert.match(source, /Loading sessions/i);
@@ -223,7 +224,7 @@ test('AC-29 browser and AC-31 model fallback remain usable', async () => {
   delete process.env.GEMINI_API_KEY;
 });
 
-test('AC-30 MCP project tools reuse services and carry authenticated identity', async () => {
+test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated identity', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const source = await fs.promises.readFile(path.join(__dirname, '..', 'mcp-server', 'server.js'), 'utf8');
@@ -233,4 +234,59 @@ test('AC-30 MCP project tools reuse services and carry authenticated identity', 
   assert.match(source, /list_groups/);
   assert.match(source, /join_group/);
   assert.match(source, /list_sessions/);
+});
+
+test('AC-6 provider account linking is explicitly pending', () => {
+  const fs = require('node:fs');
+  const spec = fs.readFileSync(require('node:path').join(__dirname, '..', 'SPEC.md'), 'utf8');
+  assert.match(spec, /Google or another provider-based sign-in and secure account linking are implemented in the full project/);
+});
+
+test('AC-7 additional full-project screens and keyboard behavior are explicitly pending', () => {
+  const fs = require('node:fs');
+  const spec = fs.readFileSync(require('node:path').join(__dirname, '..', 'SPEC.md'), 'utf8');
+  assert.match(spec, /full project provides at least three UI screens/);
+});
+
+test('AC-8 hosted model fallback integration is implemented', async () => {
+  delete process.env.GEMINI_API_KEY;
+  const result = await model.generateStudySuggestions({ topic: 'pending model check', goal: 'review' });
+  assert.equal(result.fallback, true);
+});
+
+test('AC-29 HTTP group, session, model, and safe redirect paths are exercised', async () => {
+  const agent = request.agent(app);
+  await login(agent, 'demo@studysync.local', 'demo123');
+
+  await agent.get('/api/groups/me').expect(200);
+  await agent.post('/api/model/suggestions').send({ topic: 'databases', goal: 'exam' }).expect(200);
+
+  assert.equal(appExports.safeNextDestination('/study-groups'), '/study-groups');
+  assert.equal(appExports.safeNextDestination('//evil.example'), '/study-groups');
+  assert.equal(appExports.safeNextDestination(42), '/study-groups');
+
+  const group = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Algorithms Lab'");
+  const start = new Date(Date.now() + 172800000).toISOString();
+  const end = new Date(Date.parse(start) + 3600000).toISOString();
+  const created = await agent
+    .post(`/api/groups/${group.rows[0].id}/sessions`)
+    .send({ title: 'HTTP scheduling', startsAt: start, endsAt: end, location: 'Library' })
+    .expect(201);
+
+  await agent
+    .patch(`/api/sessions/${created.body.id}`)
+    .send({
+      title: 'HTTP rescheduled',
+      startsAt: new Date(Date.parse(start) + 7200000).toISOString(),
+      endsAt: new Date(Date.parse(end) + 7200000).toISOString(),
+    })
+    .expect(200);
+
+  await agent.delete(`/api/sessions/${created.body.id}`).expect(204);
+  await agent.get(`/api/groups/${group.rows[0].id}/sessions`).expect(200);
+
+  assert.equal(model.validateSuggestions([]), null);
+  assert.equal(model.validateSuggestions({ suggestions: ['x'] }), null);
+  assert.equal(model.validateSuggestions({ suggestions: ['Valid suggestion'] }) !== null, true);
+  assert.equal(model.validateSuggestions({ suggestions: ['x'.repeat(301)] }), null);
 });

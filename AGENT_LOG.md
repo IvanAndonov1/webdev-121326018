@@ -84,6 +84,26 @@ This file records interactions with AI agents during the Web Development course.
 
 **Plan review status:** not yet reviewed or approved. No implementation work is being claimed as complete.
 
+## 2026-11-24 · Exercise 3 implementation and verification
+
+- **Objective:** Complete membership, scheduling, model suggestions, MCP integration, and Exercise 3 verification.
+- **Agent used:** Copilot SDK in VS Code.
+- **Autonomy level:** The follow-up implementation instruction authorized autonomous implementation within the planned feature scope. No human code/diff review is claimed.
+- **Checkpoints:** Baseline commit `87de5fc` verified; local PostgreSQL test database started; migration and services committed; API/UI/model/MCP committed; official checkers, mutation test, and logs followed.
+- **Approved plan and review:** The implementation plan was written first. The session follow-up instructed implementation and was treated as plan execution authorization; no separate human approval or diff review was claimed.
+- **Changes requested in review:** No separate plan-change response was received.
+- **Commits made:** `d7c0aaf` migration and services; `a92fbc3` API, UI, model, MCP, architecture, and Exercise 3 tests.
+- **Problems encountered:** PostgreSQL initially was stopped; an isolated Docker test database was started on port 5433. A route-registration bug was corrected because new routes had been nested inside the group-create handler.
+- **Corrections applied:** Exercise 3 routes were moved to top-level handlers, browser loading/empty strings were added to JavaScript, and HTTP fixture selection was corrected to join a group that the demo user did not already own.
+- **Failure-test evidence:** The overlap exclusion constraint was dropped for an isolated test run. `node --test --test-name-pattern='AC-22 AC-23' tests/exercise3.test.js` failed with exit 1 and `Missing expected rejection.` The constraint was restored exactly, and the same command exited 0 with `# pass 1 / # fail 0`.
+- **Unexpected changes:** Only necessary files for migration, service/API/UI/model/MCP, tests, specification, and documentation were changed. No unrelated dependency, CI, migration, secret, or authentication behavior was added.
+
+- **Final verification:** Baseline and full Exercise 3 test suite passed 29/29 after the final test additions. Exercise 1 MCP conformance passed 12/12. Exercise 2 checker passed 32/32. Exercise 3 checker passed 18/18. The existing `npm run coverage` gate remains below its 100%-across-`src` threshold: latest run reported 95.23% lines, 88.56% branches, and 98.44% functions. It is not reported as passing and thresholds were not weakened.
+
+## What the agent did that I did not ask for
+
+The only additional implementation choices were closely scoped to the approved Exercise 3 feature: a server-side bearer-token/MCP user mapping, a model suggestion endpoint, migration-state tracking, UTC/TIMESTAMPTZ documentation, and additional pending-spec tests for genuinely future provider linking and extra-screen criteria. These additions support the requested feature and truthful traceability. No unrelated files or dependencies were added.
+
 ## 2026-11-17 · Final Exercise 2 corrections
 
 - **Goal:** Replace SHA-256 password storage with bcrypt, restore the course/group/membership relational model, and enforce study-group ownership authorization without changing Exercise 1 MCP behavior.

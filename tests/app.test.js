@@ -92,7 +92,7 @@ test('AC-13 the owner can remove a database row and it disappears from the list'
   assert.ok(!list.body.some((group) => group.id === created.body.id));
 });
 
-test('AC-10 study-groups page and API require authentication', async () => {
+test('AC-10 and AC-16 study-groups page and API require authentication', async () => {
   await request(app)
     .get('/study-groups')
     .expect(302)
@@ -110,7 +110,7 @@ test('AC-10 study-groups page and API require authentication', async () => {
   assert.equal(response.body.error, 'Authentication required.');
 });
 
-test('session fixation is prevented after login', async () => {
+test('AC-14 session fixation is prevented after login', async () => {
   const attackerSessionId = 'connect.sid=attacker-fixed-session';
 
   const response = await request(app)
@@ -125,7 +125,7 @@ test('session fixation is prevented after login', async () => {
   assert.notEqual(attackerSessionId, newCookie);
 });
 
-test('logout destroys the server-side session and invalidates the browser cookie', async () => {
+test('AC-15 logout destroys the server-side session and invalidates the browser cookie', async () => {
   const agent = request.agent(app);
   const sessionCookie = await createSessionCookie(agent);
 
@@ -138,7 +138,7 @@ test('logout destroys the server-side session and invalidates the browser cookie
   assert.ok(logoutResponse.headers['set-cookie'][0].includes('connect.sid='));
 });
 
-test('malicious stored HTML is treated as text instead of executing in the browser', async () => {
+test('AC-17 malicious stored HTML is treated as text instead of executing in the browser', async () => {
   const filePath = path.join(__dirname, '..', 'public', 'groups.js');
   const source = await fs.promises.readFile(filePath, 'utf8');
 
@@ -504,7 +504,7 @@ test('AC-13 owner, forbidden, unauthenticated, and nonexistent deletion outcomes
     .expect(404);
 });
 
-test('database seed safely replaces legacy development password hashes and is repeatable', async () => {
+test('AC-18 database seed safely replaces legacy development password hashes and is repeatable', async () => {
   await db.pool.query(
     `UPDATE users SET password_hash = '64-character-legacy-sha256-placeholder'
      WHERE email = 'demo@studysync.local'`,
