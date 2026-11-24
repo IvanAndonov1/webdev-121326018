@@ -267,10 +267,14 @@ const rl = readline.createInterface({
 });
 
 rl.on('line', async (line) => {
-  console.error(`got: ${line}`);
-
   try {
     const message = JSON.parse(line);
+    if (message && typeof message.method === 'string') {
+      const toolName = message.method === 'tools/call' && message.params?.name
+        ? ` tool=${String(message.params.name).slice(0, 80)}`
+        : '';
+      console.error(`JSON-RPC method=${message.method}${toolName}`);
+    }
     const response = await handle(message);
 
     if (response !== null) {

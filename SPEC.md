@@ -35,14 +35,15 @@ Study groups.
 ## MCP tools
 | Tool | What it does | Who may call it |
 | --- | --- | --- |
-| `list_groups` | Lists all study groups with their names, descriptions, and timestamps. | Signed-in members and the app's own admin workflows. |
-| `find_group` | Finds one study group by its name or identifier and returns its details. | Signed-in members. |
-| `create_group` | Creates a new group and stores the database row if the data is valid. | Signed-in members. |
-| `delete_group` | Removes a group row from the database after verifying the caller is allowed to change it. | Signed-in members and admin workflows. |
-| `list_groups` | Lists the authenticated student's joined StudySync groups through the shared group service. | Authenticated MCP bearer token. |
+| `find_lecture` | Retrieves one locally stored lecture by lecture number. | MCP client. |
+| `count_lectures` | Counts all locally stored lectures. | MCP client. |
+| `list_groups` | Lists the authenticated student's joined StudySync groups through the shared group service. | Authenticated MCP bearer token mapped to a seeded or configured user. |
 | `join_group` | Joins an open study group through the shared membership service and enforces capacity and duplicate rules. | Authenticated MCP bearer token. |
 | `list_sessions` | Lists upcoming sessions for a group when the authenticated MCP user is a member. | Authenticated MCP bearer token. |
 | `schedule_session` | Creates a study session through the shared scheduling service and enforces membership and overlap rules. | Authenticated MCP bearer token. |
+
+### Future MCP tools
+- `find_group`, `create_group`, and `delete_group` are not implemented as MCP tools in this project.
 
 ## UI
 - Stack: Node.js, Express, PostgreSQL, HTML, CSS, and a small browser script with no extra framework.
@@ -103,8 +104,8 @@ Study groups.
 | AC-5 | `tests/app.test.js` unique many-to-many membership |
 | AC-6 | Specification only; provider linking is a future project criterion |
 | AC-7 | Specification only; additional screens are a future project criterion |
-| AC-8 | Specification only; model integration is a future project criterion |
-| AC-9 | MCP checker and specification tool table |
+| AC-8 | `tests/exercise3.test.js` fake-provider model fallback and timeout behavior |
+| AC-9 | `tests/exercise3.test.js` real spawned-MCP protocol and StudySync tool integration |
 | AC-10 | `tests/app.test.js` API and server-side ownership authorization |
 | AC-11 | `tests/app.test.js` authenticated database-backed group list |
 | AC-12 | `tests/app.test.js` group creation assigns authenticated owner |
@@ -125,10 +126,10 @@ Study groups.
 | AC-27 | `tests/exercise3.test.js` invalid intervals and unauthenticated scheduling |
 | AC-28 | `tests/exercise3.test.js` nonexistent resources |
 | AC-29 | `tests/exercise3.test.js` browser states and model fallback |
-| AC-30 | `tests/exercise3.test.js` MCP project tools reuse services |
+| AC-30 | `tests/exercise3.test.js` real MCP authentication, membership, scheduling, overlap, and identity integration |
 | AC-31 | `tests/exercise3.test.js` browser states and model fallback |
 
 ## Spec vs result
-- Passed criteria: A local sign-in flow exists, authenticated API calls work against PostgreSQL, unauthenticated requests are rejected, session fixation prevention is tested, logout clears the session, and the browser script uses text-only rendering instead of `innerHTML`.
-- Missed or corrected behavior: Passwords now use bcrypt instead of unsalted SHA-256, the schema includes courses and memberships with ownership, and deletion is authorized on the server. The original two-table implementation and duplicate Slice 1 identifiers were corrected.
-- Actual specification refinement after testing: Full-project criteria remain the first ten and uniquely numbered. Slice 1 criteria start at AC-11 so the vertical slice is observable, testable, and distinct from future provider, model, and MCP work.
+- Passed criteria: StudySync has local sign-in, PostgreSQL-backed groups and memberships, protected browser/API flows, study-session scheduling, creator authorization, model fallback, and real protocol-level MCP tools.
+- Missed or corrected behavior: Passwords use bcrypt instead of unsalted SHA-256, the MCP specification now lists only implemented tools, MCP bearer-token diagnostics do not expose raw requests, and test database resets are guarded and serialized.
+- Actual specification refinement after testing: AC-6 and AC-7 remain future criteria. AC-8, AC-9, AC-19 through AC-31 are implemented and mapped to regression tests; the project no longer claims provider linking or extra full-project screens that are outside this exercise.

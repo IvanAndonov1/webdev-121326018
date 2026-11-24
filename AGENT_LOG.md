@@ -120,3 +120,11 @@ The only additional implementation choices were closely scoped to the approved E
 - **Went wrong:** The first PostgreSQL test run found no local listener on the test port, so the existing test container was started and the suite was rerun.
 - **Changed by hand:** Updated `src/db.js`, `src/app.js`, `public/groups.js`, `db/schema.sql`, `SPEC.md`, `AGENT_LOG.md`, and `USAGE.md`; updated acceptance-criteria numbering and traceability.
 - **Result:** The local Node test suite passed 15/15 after the PostgreSQL test database was available.
+
+## 2026-11-24 · Exercise 3 CI, MCP security, and specification corrections
+
+- **Goal:** Fix GitHub Actions PostgreSQL deadlocks, remove MCP bearer-token leakage, replace source-string MCP assertions with protocol integration tests, and align the specification and documentation with the implementation.
+- **Root cause:** The Node test runner executed `tests/app.test.js` and `tests/exercise3.test.js` concurrently, and both suites truncated and seeded the same PostgreSQL test database. This caused 40P01 deadlocks in the test and coverage jobs.
+- **Corrections:** Changed `npm test` and `npm run coverage` to use `--test-concurrency=1`; added a dedicated-test-database guard to `resetDatabase()`; removed raw MCP request logging and retained only non-sensitive JSON-RPC method/tool metadata; added spawned-child MCP JSON-RPC tests for initialization, tools/list, authentication, membership, scheduling, overlap, authorization, and token non-disclosure.
+- **Specification corrections:** Removed unimplemented `find_group`, `create_group`, and `delete_group` MCP rows, added the original lecture tools, retained future MCP tools in a separate subsection, and updated AC-9, AC-30, and model traceability.
+- **Documentation corrections:** Updated `AGENTS.md`, `SPEC.md`, `USAGE.md`, and the Spec vs result section. No migration was edited, no dependency or threshold changed, and no push was performed.

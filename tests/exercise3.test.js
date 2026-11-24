@@ -5,6 +5,8 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:po
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
 const { createApp } = require('../src/app');
 const db = require('../src/db');
 const groups = require('../src/services/groups');
@@ -14,6 +16,69 @@ const appExports = require('../src/app');
 const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('../src/errors');
 
 let app;
+
+async function withMcpServer(token, userId, callback) {
+  const child = spawn(process.execPath, ['mcp-server/server.js'], {
+    cwd: path.join(__dirname, '..'),
+    env: {
+      ...process.env,
+      MCP_TOKEN: token,
+      MCP_USER_ID: String(userId),
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  let stdout = '';
+  let stderr = '';
+  let stdoutBuffer = '';
+  const pending = new Map();
+
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+    stdoutBuffer += chunk;
+    let newline = stdoutBuffer.indexOf('\n');
+    while (newline >= 0) {
+      const line = stdoutBuffer.slice(0, newline).trim();
+      stdoutBuffer = stdoutBuffer.slice(newline + 1);
+      if (line) {
+        try {
+          const response = JSON.parse(line);
+          const waiter = pending.get(response.id);
+          if (waiter) {
+            pending.delete(response.id);
+            waiter.resolve(response);
+          }
+        } catch {}
+      }
+      newline = stdoutBuffer.indexOf('\n');
+    }
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+
+  function call(message) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pending.delete(message.id);
+        reject(new Error(`MCP response timed out for id ${message.id}`));
+      }, 5000);
+      pending.set(message.id, {
+        resolve(response) {
+          clearTimeout(timeout);
+          resolve(response);
+        },
+      });
+      child.stdin.write(`${JSON.stringify(message)}\n`);
+    });
+  }
+
+  try {
+    await callback({ call, getStdout: () => stdout, getStderr: () => stderr });
+  } finally {
+    child.kill('SIGTERM');
+  }
+}
 
 async function login(agent, email, password) {
   await agent.post('/login').send({ email, password }).redirects(0).expect(302);
@@ -74,6 +139,29 @@ test('AC-21 HTTP duplicate joins and unauthenticated membership requests return 
   const group = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Exam Revision'");
   await demo.post(`/api/groups/${group.rows[0].id}/join`).expect(201);
   await demo.post(`/api/groups/${group.rows[0].id}/join`).expect(409);
+});
+
+test('AC-18 destructive test resets are restricted to a dedicated test database', async () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalTestFlag = process.env.STUDYSYNC_TEST_DATABASE;
+  try {
+    process.env.NODE_ENV = 'production';
+    assert.equal(db.isDedicatedTestDatabaseName('studysync_test'), false);
+    await assert.rejects(
+      () => db.resetDatabase(),
+      /only allowed for a dedicated test database/,
+    );
+    process.env.NODE_ENV = 'test';
+    delete process.env.STUDYSYNC_TEST_DATABASE;
+    assert.equal(db.isDedicatedTestDatabaseName('studysync_test'), true);
+    assert.equal(db.isDedicatedTestDatabaseName('studysync'), false);
+    process.env.STUDYSYNC_TEST_DATABASE = '1';
+    assert.equal(db.isDedicatedTestDatabaseName('studysync'), true);
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+    if (originalTestFlag === undefined) delete process.env.STUDYSYNC_TEST_DATABASE;
+    else process.env.STUDYSYNC_TEST_DATABASE = originalTestFlag;
+  }
 });
 
 test('AC-22 AC-23 scheduling overlap and boundary intervals are enforced', async () => {
@@ -226,15 +314,144 @@ test('AC-29 browser and AC-31 fake provider model fallback remain usable', async
 });
 
 test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated identity', async () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const source = await fs.promises.readFile(path.join(__dirname, '..', 'mcp-server', 'server.js'), 'utf8');
-  assert.match(source, /groupsService\.joinGroup/);
-  assert.match(source, /sessionsService\.scheduleSession/);
-  assert.match(source, /resolveUserId/);
-  assert.match(source, /list_groups/);
-  assert.match(source, /join_group/);
-  assert.match(source, /list_sessions/);
+  const demo = await db.getUserByEmail('demo@studysync.local');
+  const mentor = await db.getUserByEmail('mentor@studysync.local');
+  const groupResult = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Exam Revision'");
+  const groupId = groupResult.rows[0].id;
+  const token = 'mcp-test-token-not-sensitive';
+
+  await withMcpServer(token, demo.id, async (mcp) => {
+    const initialized = await mcp.call({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2024-11-05' },
+    });
+    assert.equal(initialized.jsonrpc, '2.0');
+    assert.equal(initialized.id, 1);
+    assert.equal(initialized.result.serverInfo.name, 'lectures');
+
+    const listed = await mcp.call({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+    const toolNames = listed.result.tools.map((tool) => tool.name);
+    assert.deepEqual(
+      toolNames,
+      ['find_lecture', 'count_lectures', 'list_groups', 'join_group', 'list_sessions', 'schedule_session'],
+    );
+
+    for (const argumentsValue of [
+      {},
+      { token: 'invalid-mcp-token' },
+    ]) {
+      const rejected = await mcp.call({
+        jsonrpc: '2.0',
+        id: argumentsValue.token ? 4 : 3,
+        method: 'tools/call',
+        params: { name: 'list_groups', arguments: argumentsValue },
+      });
+      assert.equal(rejected.result.isError, true);
+      assert.doesNotMatch(rejected.result.content[0].text, /invalid-mcp-token/);
+    }
+
+    const nonMemberSchedule = await mcp.call({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: {
+        name: 'schedule_session',
+        arguments: {
+          token,
+          groupId,
+          title: 'Unauthorized MCP session',
+          startsAt: new Date(Date.now() + 172800000).toISOString(),
+          endsAt: new Date(Date.now() + 176400000).toISOString(),
+          userId: mentor.id,
+        },
+      },
+    });
+    assert.equal(nonMemberSchedule.result.isError, true);
+
+    const joined = await mcp.call({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: {
+        name: 'join_group',
+        arguments: { token, groupId, userId: mentor.id },
+      },
+    });
+    assert.equal(joined.result.isError, false);
+    const membership = JSON.parse(joined.result.content[0].text);
+    assert.equal(membership.membership ? membership.membership.user_id : membership.user_id, demo.id);
+
+    const storedMembership = await db.pool.query(
+      'SELECT 1 FROM group_memberships WHERE user_id = $1 AND group_id = $2',
+      [demo.id, groupId],
+    );
+    assert.equal(storedMembership.rowCount, 1);
+
+    const duplicate = await mcp.call({
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'join_group', arguments: { token, groupId } },
+    });
+    assert.equal(duplicate.result.isError, true);
+
+    const allGroups = await mcp.call({
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'list_groups', arguments: { token } },
+    });
+    assert.equal(allGroups.result.isError, false);
+    const groups = JSON.parse(allGroups.result.content[0].text);
+    assert.ok(groups.some((group) => group.id === groupId));
+
+    const start = new Date(Date.now() + 172800000).toISOString();
+    const end = new Date(Date.parse(start) + 3600000).toISOString();
+    const scheduled = await mcp.call({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: {
+        name: 'schedule_session',
+        arguments: { token, groupId, title: 'MCP protocol session', startsAt: start, endsAt: end },
+      },
+    });
+    assert.equal(scheduled.result.isError, false);
+    const createdSession = JSON.parse(scheduled.result.content[0].text);
+
+    const overlap = await mcp.call({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: {
+        name: 'schedule_session',
+        arguments: {
+          token,
+          groupId,
+          title: 'MCP overlap',
+          startsAt: new Date(Date.parse(start) + 1800000).toISOString(),
+          endsAt: new Date(Date.parse(end) + 1800000).toISOString(),
+        },
+      },
+    });
+    assert.equal(overlap.result.isError, true);
+    assert.doesNotMatch(overlap.result.content[0].text, new RegExp(token));
+
+    const sessions = await mcp.call({
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: { name: 'list_sessions', arguments: { token, groupId } },
+    });
+    assert.equal(sessions.result.isError, false);
+    const listedSessions = JSON.parse(sessions.result.content[0].text);
+    assert.ok(listedSessions.some((session) => session.id === createdSession.id));
+
+    assert.doesNotMatch(mcp.getStderr(), new RegExp(token));
+    assert.doesNotMatch(mcp.getStdout(), new RegExp(token));
+  });
 });
 
 test('AC-6 provider account linking is explicitly pending', () => {

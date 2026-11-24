@@ -9,6 +9,7 @@ This file records AI agent usage during the Web Development course.
 | 2026-11-17 | Copilot SDK in VS Code | — | — | Project orientation and repository review | — |
 | 2026-11-17 | Copilot SDK in VS Code | — | — | Final Exercise 2 password, schema, ownership, test, and documentation corrections | — |
 | 2026-11-24 | Copilot SDK in VS Code | — | — | Exercise 3 implementation, PostgreSQL migration, services, API, UI, model, MCP, tests, checkers, and logs | — |
+| 2026-11-24 | Copilot SDK in VS Code | — | — | Exercise 3 CI isolation, MCP security, real protocol integration tests, specification, and documentation corrections | — |
 
 ## Session Notes
 

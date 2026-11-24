@@ -60,7 +60,22 @@ async function initializeDatabase() {
 }
 
 async function resetDatabase() {
+  const databaseName = connectionString.split('?')[0].split('/').pop();
+  const isDedicatedTestDatabase = isDedicatedTestDatabaseName(databaseName);
+  if (!isDedicatedTestDatabase) {
+    throw new Error('Destructive database reset is only allowed for a dedicated test database.');
+  }
   await pool.query('TRUNCATE TABLE study_sessions, group_memberships, study_groups, courses, users RESTART IDENTITY CASCADE');
+}
+
+function isDedicatedTestDatabaseName(databaseName) {
+  return (
+    process.env.NODE_ENV === 'test'
+    && (
+      String(databaseName).toLowerCase().includes('test')
+      || process.env.STUDYSYNC_TEST_DATABASE === '1'
+    )
+  );
 }
 
 async function seedDevelopmentData() {
@@ -366,6 +381,7 @@ module.exports = {
   verifyPassword,
   initializeDatabase,
   resetDatabase,
+  isDedicatedTestDatabaseName,
   seedDevelopmentData,
   getUserByEmail,
   getGroups,

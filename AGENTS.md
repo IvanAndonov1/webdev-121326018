@@ -27,7 +27,7 @@ The current code does not yet have a full service-layer architecture. The actual
 - Browser script → authenticated API route → service layer → data access helper → PostgreSQL
 - MCP tool → authenticated token mapping → service layer → data access helper → PostgreSQL
 
-This repository keeps the course MCP server unchanged; it is a separate interface from the Express app.
+This repository keeps the course MCP server separate from the Express app. Its Exercise 1 lecture tools remain unchanged, and Exercise 3 project tools reuse the shared StudySync service and data-access layers.
 
 ## The model feature
 - The provider is named in exactly one file: `SPEC.md` under `The model feature`.
@@ -39,7 +39,7 @@ This repository keeps the course MCP server unchanged; it is a separate interfac
 ## The MCP server
 - Lives in `mcp-server/` and grew out of Exercise 1.
 - It stays a separate JSON-RPC interface and reuses StudySync service functions for project data.
-- It is started with `npm run mcp` and continues to expose course data tools only.
+- It is started with `npm run mcp` and exposes the original lecture tools plus the authenticated StudySync project tools.
 - Any new tool needs a matching row in `SPEC.md` under the MCP tools table.
 
 ## Tests and coverage
