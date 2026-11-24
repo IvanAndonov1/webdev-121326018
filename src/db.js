@@ -138,7 +138,8 @@ async function seedDevelopmentData() {
 
 async function getUserByEmail(email) {
   const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
-  return result.rows[0] || null;
+  if (result.rows.length === 0) return null;
+  return result.rows[0];
 }
 
 async function getGroups(userId) {
@@ -225,7 +226,8 @@ async function getGroupById(id) {
      WHERE g.id = $1`,
     [id],
   );
-  return result.rows[0] || null;
+  if (result.rows.length === 0) return null;
+  return result.rows[0];
 }
 
 async function joinGroup(userId, groupId) {
@@ -326,7 +328,8 @@ async function getSessionById(sessionId) {
     'SELECT * FROM study_sessions WHERE id = $1 AND cancelled_at IS NULL',
     [sessionId],
   );
-  return result.rows[0] || null;
+  if (result.rows.length === 0) return null;
+  return result.rows[0];
 }
 
 async function updateSession(sessionId, interval) {
@@ -337,7 +340,8 @@ async function updateSession(sessionId, interval) {
      RETURNING id, group_id, created_by, title, starts_at, ends_at, location, created_at, updated_at, cancelled_at`,
     [sessionId, interval.title, interval.startsAt, interval.endsAt, interval.location],
   );
-  return result.rows[0] || null;
+  if (result.rows.length === 0) return null;
+  return result.rows[0];
 }
 
 async function cancelSession(sessionId) {
@@ -346,7 +350,8 @@ async function cancelSession(sessionId) {
      WHERE id = $1 AND cancelled_at IS NULL RETURNING id`,
     [sessionId],
   );
-  return result.rowCount > 0;
+  if (result.rowCount > 0) return true;
+  return false;
 }
 
 module.exports = {

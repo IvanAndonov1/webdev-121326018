@@ -11,6 +11,7 @@ const groups = require('../src/services/groups');
 const sessions = require('../src/services/sessions');
 const model = require('../src/services/model');
 const appExports = require('../src/app');
+const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('../src/errors');
 
 let app;
 
@@ -289,4 +290,278 @@ test('AC-29 HTTP group, session, model, and safe redirect paths are exercised', 
   assert.equal(model.validateSuggestions({ suggestions: ['x'] }), null);
   assert.equal(model.validateSuggestions({ suggestions: ['Valid suggestion'] }) !== null, true);
   assert.equal(model.validateSuggestions({ suggestions: ['x'.repeat(301)] }), null);
+});
+
+test('coverage: model validation and provider fallback branches are exercised', async () => {
+  assert.deepEqual(model.validateSuggestions(['ok suggestion', '  another valid suggestion  ']), ['ok suggestion', 'another valid suggestion']);
+  assert.deepEqual(model.validateSuggestions({ suggestions: [42, 'valid', 'x'] }), ['valid']);
+  assert.equal(model.validateSuggestions({ suggestions: ['x'.repeat(301)] }), null);
+  assert.equal(model.validateSuggestions({ suggestions: [] }), null);
+  assert.equal(model.validateSuggestions({ suggestions: ['one', 'two', 'three', 'four', 'five', 'six'] }), null);
+  assert.equal(model.validateSuggestions('not a suggestion object'), null);
+  assert.equal(model.validateSuggestions({ suggestions: ['one', 'two', 'three', 'four', 'five'] }).length, 5);
+  assert.equal(model.validateSuggestions(null), null);
+  assert.equal(model.validateSuggestions({}), null);
+
+  process.env.GEMINI_API_KEY = 'coverage-test-key';
+  process.env.MODEL_NAME = 'coverage-model';
+
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = undefined;
+    const unavailable = await model.generateStudySuggestions(
+      { topic: null, goal: null },
+      null,
+      { timeoutMs: 1, timeout: () => AbortSignal.timeout(1) },
+    );
+    assert.equal(unavailable.fallback, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const noResponse = await model.generateStudySuggestions(
+    { topic: 'x', goal: 'y' },
+    async () => null,
+  );
+  assert.equal(noResponse.fallback, true);
+
+  const zeroTimeoutFallback = await model.generateStudySuggestions(
+    { topic: 'x', goal: 'y' },
+    async () => ({ ok: false }),
+    { timeoutMs: 0 },
+  );
+  assert.equal(zeroTimeoutFallback.fallback, true);
+
+  const malformed = await model.generateStudySuggestions(
+    { topic: 'x', goal: 'y' },
+    async () => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: null }] } }] }),
+    }),
+  );
+  assert.equal(malformed.fallback, true);
+
+  const missingCandidates = await model.generateStudySuggestions(
+    {},
+    async () => ({
+      ok: true,
+      json: async () => ({ candidates: [] }),
+    }),
+  );
+  assert.equal(missingCandidates.fallback, true);
+
+  const fenced = await model.generateStudySuggestions(
+    { topic: 'x'.repeat(250), goal: 'y'.repeat(250) },
+    async () => ({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '```json\n{"suggestions":["Fenced suggestion","Second valid suggestion"]}\n```' }] } }],
+      }),
+    }),
+  );
+  assert.equal(fenced.fallback, false);
+  assert.equal(fenced.suggestions.length, 2);
+
+  const arrayPayload = await model.generateStudySuggestions(
+    { topic: 'arrays', goal: 'practice' },
+    async () => ({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '["First array suggestion","Second array suggestion"]' }] } }],
+      }),
+    }),
+  );
+  assert.equal(arrayPayload.fallback, false);
+  assert.equal(arrayPayload.suggestions.length, 2);
+
+  const unusablePayload = await model.generateStudySuggestions(
+    { topic: 'arrays', goal: 'practice' },
+    async () => ({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '{"suggestions":[42]}'}] } }],
+      }),
+    }),
+  );
+  assert.equal(unusablePayload.fallback, true);
+
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.MODEL_NAME;
+});
+
+test('coverage: direct service and route error translations are exercised', async () => {
+  assert.throws(() => sessions.parseInterval({ title: '' }), /title is required/i);
+  assert.throws(() => sessions.parseInterval({
+    title: 'Invalid',
+    startsAt: 'not-a-date',
+    endsAt: 'also-not-a-date',
+  }), /valid start time and end time/i);
+
+  const originalJoinGroup = db.joinGroup;
+  const originalGetUserGroups = db.getUserGroups;
+  const originalIsGroupMember = db.isGroupMember;
+  const originalGetGroupById = db.getGroupById;
+  const originalCreateSession = db.createSession;
+  const originalGetSessionById = db.getSessionById;
+  const originalUpdateSession = db.updateSession;
+  const originalCancelSession = db.cancelSession;
+  const originalSchedule = sessions.scheduleSession;
+  const originalCancel = sessions.cancelSession;
+
+  try {
+    db.joinGroup = async () => ({ status: 'not-found' });
+    await assert.rejects(() => groups.joinGroup(1, 999), /not found/i);
+    db.joinGroup = async () => ({ status: 'duplicate' });
+    await assert.rejects(() => groups.joinGroup(1, 1), /already a member/i);
+    db.joinGroup = async () => ({ status: 'full' });
+    await assert.rejects(() => groups.joinGroup(1, 1), /full/i);
+    db.joinGroup = async () => ({ status: 'joined', membership: { id: 7 } });
+    assert.deepEqual(await groups.joinGroup(1, 1), { id: 7 });
+    db.getUserGroups = async () => [{ id: 1 }];
+    assert.deepEqual(await groups.getUserGroups(1), [{ id: 1 }]);
+    db.isGroupMember = async () => ({ status: 'ok', isMember: true });
+    assert.deepEqual(await groups.isGroupMember(1, 1), { status: 'ok', isMember: true });
+
+    db.getGroupById = async () => null;
+    await assert.rejects(() => sessions.getUpcomingSessions(1, 999), /not found/i);
+    db.getGroupById = async () => ({ id: 1 });
+    db.isGroupMember = async () => ({ status: 'ok', isMember: false });
+    await assert.rejects(() => sessions.getUpcomingSessions(1, 1), /only group members/i);
+
+    db.isGroupMember = async () => ({ status: 'not-found', isMember: false });
+    await assert.rejects(() => sessions.scheduleSession(1, 999, {
+      title: 'Missing',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /not found/i);
+    db.isGroupMember = async () => ({ status: 'ok', isMember: false });
+    await assert.rejects(() => sessions.scheduleSession(1, 1, {
+      title: 'Forbidden',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /only group members/i);
+
+    db.isGroupMember = async () => ({ status: 'ok', isMember: true });
+    db.createSession = async () => { throw Object.assign(new Error('conflict'), { code: '23P01' }); };
+    await assert.rejects(() => sessions.scheduleSession(1, 1, {
+      title: 'Conflict',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /overlaps/i);
+    db.createSession = async () => { throw new Error('database unavailable'); };
+    await assert.rejects(() => sessions.scheduleSession(1, 1, {
+      title: 'Failure',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /database unavailable/i);
+
+    db.getSessionById = async () => null;
+    await assert.rejects(() => sessions.rescheduleSession(1, 999, {
+      title: 'Missing',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /not found/i);
+    db.getSessionById = async () => ({ id: 1, created_by: 2 });
+    await assert.rejects(() => sessions.rescheduleSession(1, 1, {
+      title: 'Forbidden',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /only the session creator/i);
+    db.getSessionById = async () => ({ id: 1, created_by: 1 });
+    db.updateSession = async () => { throw Object.assign(new Error('conflict'), { code: '23P02' }); };
+    await assert.rejects(() => sessions.rescheduleSession(1, 1, {
+      title: 'Conflict',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /overlaps/i);
+    db.updateSession = async () => { throw new Error('update unavailable'); };
+    await assert.rejects(() => sessions.rescheduleSession(1, 1, {
+      title: 'Failure',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+    }), /update unavailable/i);
+
+    db.getSessionById = async () => null;
+    await assert.rejects(() => sessions.cancelSession(1, 999), /not found/i);
+    db.getSessionById = async () => ({ id: 1, created_by: 2 });
+    await assert.rejects(() => sessions.cancelSession(1, 1), /only the session creator/i);
+    db.getSessionById = async () => ({ id: 1, created_by: 1 });
+    db.cancelSession = async () => true;
+    assert.equal(await sessions.cancelSession(1, 1), true);
+
+    const originalUrlConstructor = global.URL;
+    try {
+      global.URL = class {
+        constructor() { throw new Error('malformed URL'); }
+      };
+      assert.equal(appExports.safeNextDestination('/malformed'), '/study-groups');
+    } finally {
+      global.URL = originalUrlConstructor;
+    }
+    const originalUrlForOrigin = global.URL;
+    try {
+      global.URL = class {
+        constructor() { this.origin = 'https://evil.example'; }
+      };
+      assert.equal(appExports.safeNextDestination('/unexpected-origin'), '/study-groups');
+    } finally {
+      global.URL = originalUrlForOrigin;
+    }
+    assert.equal(appExports.safeNextDestination('javascript:alert(1)'), '/study-groups');
+    const domainResponse = {
+      status(code) { this.code = code; return this; },
+      json(payload) { this.payload = payload; return this; },
+    };
+    appExports.sendDomainError(domainResponse, new Error('unexpected'));
+    assert.equal(domainResponse.code, 500);
+    assert.equal(domainResponse.payload.error, 'Unable to complete the request.');
+
+    for (const [error, status] of [
+      [new ValidationError('invalid'), 422],
+      [new NotFoundError('missing'), 404],
+      [new ForbiddenError('forbidden'), 403],
+      [new ConflictError('conflict'), 409],
+    ]) {
+      const mappedResponse = {
+        status(code) { this.code = code; return this; },
+        json(payload) { this.payload = payload; return this; },
+      };
+      appExports.sendDomainError(mappedResponse, error);
+      assert.equal(mappedResponse.code, status);
+    }
+
+    db.getUserGroups = async () => { throw new Error('list unavailable'); };
+    const meRoute = app._router.stack.find((layer) => layer.route && layer.route.path === '/api/groups/me');
+    const meHandler = meRoute.route.stack[1].handle;
+    const meResponse = {
+      status(code) { this.code = code; return this; },
+      json(payload) { this.payload = payload; return this; },
+    };
+    await meHandler({ session: { user: { id: 1 } } }, meResponse);
+    assert.equal(meResponse.code, 500);
+
+    sessions.cancelSession = async () => { throw new Error('cancel unavailable'); };
+    const cancelRoute = app._router.stack.find((layer) =>
+      layer.route && layer.route.path === '/api/sessions/:id' && layer.route.methods.delete,
+    );
+    const cancelHandler = cancelRoute.route.stack[1].handle;
+    const cancelResponse = {
+      status(code) { this.code = code; return this; },
+      json(payload) { this.payload = payload; return this; },
+      end() { return this; },
+    };
+    await cancelHandler({ params: { id: '1' }, session: { user: { id: 1 } } }, cancelResponse);
+    assert.equal(cancelResponse.code, 500);
+  } finally {
+    db.joinGroup = originalJoinGroup;
+    db.getUserGroups = originalGetUserGroups;
+    db.isGroupMember = originalIsGroupMember;
+    db.getGroupById = originalGetGroupById;
+    db.createSession = originalCreateSession;
+    db.getSessionById = originalGetSessionById;
+    db.updateSession = originalUpdateSession;
+    db.cancelSession = originalCancelSession;
+    sessions.scheduleSession = originalSchedule;
+    sessions.cancelSession = originalCancel;
+  }
 });

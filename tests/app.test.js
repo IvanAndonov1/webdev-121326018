@@ -8,7 +8,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const request = require('supertest');
 
-const { createApp, requireAuth, requireApiAuth, getSessionSecret, isSecureCookie } = require('../src/app');
+const {
+  createApp,
+  requireAuth,
+  requireApiAuth,
+  getSessionSecret,
+  isSecureCookie,
+  safeNextDestination,
+  sendDomainError,
+} = require('../src/app');
 const db = require('../src/db');
 const { initializeDatabase, resetDatabase, seedDevelopmentData } = db;
 
@@ -209,6 +217,11 @@ test('production session security and guard helpers are enforced', () => {
     requireApiAuth({ session: {} }, sessionWithoutUserResponse, () => { throw new Error('next should not run'); });
     assert.equal(sessionWithoutUserResponse.code, 401);
     assert.equal(sessionWithoutUserResponse.payload.error, 'Authentication required.');
+
+    const validApiResponse = { status: () => { throw new Error('status should not run'); } };
+    let apiNextCalled = false;
+    requireApiAuth({ session: { user: { id: 1 } } }, validApiResponse, () => { apiNextCalled = true; });
+    assert.equal(apiNextCalled, true);
   } finally {
     process.env.NODE_ENV = originalNodeEnv;
     process.env.SESSION_SECRET = originalSecret;
@@ -409,6 +422,135 @@ test('database module falls back to the local PostgreSQL default when no DATABAS
   }
 });
 
+test('database migration and join transaction error fallbacks are exercised', async () => {
+  const originalQuery = db.pool.query;
+  const originalConnect = db.pool.connect;
+
+  try {
+    db.pool.query = async (sql) => {
+      if (String(sql).includes('SELECT 1 FROM schema_migrations')) {
+        return { rowCount: 0, rows: [] };
+      }
+      return { rowCount: 0, rows: [] };
+    };
+    let released = false;
+    db.pool.connect = async () => ({
+      async query(sql) {
+        if (String(sql).includes('ALTER TABLE')) return;
+        if (String(sql).includes('INSERT INTO schema_migrations')) return;
+        return;
+      },
+      release() { released = true; },
+    });
+    await db.initializeDatabase();
+    assert.equal(released, true);
+
+    db.pool.connect = async () => ({
+      async query(sql) {
+        if (String(sql).includes('ALTER TABLE')) throw new Error('migration failed');
+        return;
+      },
+      release() { released = true; },
+    });
+    await assert.rejects(() => db.initializeDatabase(), /migration failed/);
+
+    db.pool.connect = async () => ({
+      async query(sql) {
+        if (sql === 'SELECT pg_advisory_xact_lock($1)') return;
+        if (String(sql).startsWith('SELECT id, max_members')) return { rowCount: 1, rows: [{ id: 1, max_members: 20 }] };
+        if (String(sql).startsWith('SELECT id FROM group_memberships')) return { rowCount: 0, rows: [] };
+        if (String(sql).startsWith('SELECT COUNT(*)::int')) return { rowCount: 1, rows: [{ count: 0 }] };
+        if (String(sql).includes('INSERT INTO group_memberships')) {
+          const error = new Error('duplicate');
+          error.code = '23505';
+          throw error;
+        }
+        return;
+      },
+      release() { released = true; },
+    });
+    assert.deepEqual(await db.joinGroup(1, 1), { status: 'duplicate' });
+
+    db.pool.connect = async () => ({
+      async query(sql) {
+        if (sql === 'SELECT pg_advisory_xact_lock($1)') return;
+        if (String(sql).startsWith('SELECT id, max_members')) throw new Error('join failed');
+        return;
+      },
+      release() { released = true; },
+    });
+    await assert.rejects(() => db.joinGroup(1, 1), /join failed/);
+
+    db.pool.query = async (sql) => {
+      if (String(sql).includes('UPDATE study_sessions')) return { rows: [] };
+      if (String(sql).includes('SELECT * FROM study_sessions')) return { rowCount: 0, rows: [] };
+      if (String(sql).includes('UPDATE study_sessions SET cancelled_at')) return { rowCount: 0, rows: [] };
+      if (String(sql).includes('FROM study_groups g')) return { rowCount: 0, rows: [] };
+      if (String(sql).includes('SELECT * FROM users')) return { rowCount: 0, rows: [] };
+      if (String(sql).includes('FROM group_memberships gm')) return { rows: [] };
+      if (String(sql).includes('FROM study_sessions s')) return { rows: [] };
+      if (String(sql).includes('INSERT INTO study_sessions')) return { rows: [{ id: 1 }] };
+      return { rowCount: 0, rows: [] };
+    };
+    assert.equal(await db.updateSession(999, {
+      title: 'Missing',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+      location: '',
+    }), null);
+    assert.equal(await db.getSessionById(999), null);
+    assert.equal(await db.cancelSession(999), false);
+    assert.equal(await db.getGroupById(999), null);
+    assert.equal(await db.getUserByEmail('missing@coverage.local'), null);
+    assert.deepEqual(await db.getUserGroups(999), []);
+    assert.deepEqual(await db.getUpcomingSessions(999, 999), []);
+    assert.deepEqual(await db.createSession({
+      userId: 1,
+      groupId: 1,
+      title: 'Coverage',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+      location: '',
+    }), { id: 1 });
+
+    db.pool.query = async (sql) => {
+      if (String(sql).includes('FROM study_groups g')) {
+        return { rowCount: 1, rows: [{ id: 1, name: 'Coverage Group' }] };
+      }
+      if (String(sql).includes('SELECT id FROM study_groups')) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      if (String(sql).includes('FROM group_memberships')) {
+        return { rowCount: 1, rows: [{ 1: 1 }] };
+      }
+      if (String(sql).includes('SELECT * FROM study_sessions')) {
+        return { rowCount: 1, rows: [{ id: 1, created_by: 1 }] };
+      }
+      if (String(sql).includes('UPDATE study_sessions')) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      if (String(sql).includes('SELECT * FROM users')) {
+        return { rowCount: 1, rows: [{ id: 1, email: 'coverage@studysync.local' }] };
+      }
+      return { rowCount: 1, rows: [{ id: 1 }] };
+    };
+    assert.equal((await db.getGroupById(1)).id, 1);
+    assert.equal((await db.getUserByEmail('coverage@studysync.local')).id, 1);
+    assert.equal((await db.isGroupMember(1, 1)).isMember, true);
+    assert.equal((await db.getSessionById(1)).id, 1);
+    assert.equal((await db.updateSession(1, {
+      title: 'Coverage',
+      startsAt: '2027-01-01T10:00:00Z',
+      endsAt: '2027-01-01T11:00:00Z',
+      location: '',
+    })).id, 1);
+    assert.equal(await db.cancelSession(1), true);
+  } finally {
+    db.pool.query = originalQuery;
+    db.pool.connect = originalConnect;
+  }
+});
+
 test('AC-1, AC-2 passwords use bcrypt and reject invalid passwords', async () => {
   const password = 'bcrypt-validation-password';
   const hash = await db.hashPassword(password);
@@ -523,6 +665,10 @@ test('AC-18 database seed safely replaces legacy development password hashes and
 test('group creation validates owner and course, and deleteGroup handles failures', async () => {
   await assert.rejects(
     () => db.createGroup({ name: 'Missing Owner', ownerId: null }),
+    /A valid group owner is required/,
+  );
+  await assert.rejects(
+    () => db.createGroup({ name: 'Zero Owner', ownerId: 0 }),
     /A valid group owner is required/,
   );
   await assert.rejects(
