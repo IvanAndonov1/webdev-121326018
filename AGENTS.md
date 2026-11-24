@@ -17,13 +17,15 @@ StudySync is a small study-group application for students who need a safe place 
 - Route handlers live in `src/app.js`; the database helpers live in `src/db.js`; the browser logic for the groups page is in `public/groups.js`.
 - Errors are returned as HTTP status codes and JSON error messages for authenticated API calls. The browser uses redirects for protected pages and a JSON error body for API requests.
 - Database schemas and deterministic seed data are kept in `db/schema.sql` and `src/db.js`.
+- New PostgreSQL changes require a numbered file in `db/migrations/`; migrations are tracked by `schema_migrations` and startup applies each file once.
 
 ## Layers
 The current code does not yet have a full service-layer architecture. The actual flow is:
 
-- HTTP route handler → data access helper → PostgreSQL
+- HTTP route handler → service layer → data access helper → PostgreSQL
 - Browser script → authenticated API route → data access helper → PostgreSQL
-- MCP tool → isolated JSON-RPC logic in `mcp-server/server.js` and not shared with the web app yet
+- Browser script → authenticated API route → service layer → data access helper → PostgreSQL
+- MCP tool → authenticated token mapping → service layer → data access helper → PostgreSQL
 
 This repository keeps the course MCP server unchanged; it is a separate interface from the Express app.
 
@@ -36,7 +38,7 @@ This repository keeps the course MCP server unchanged; it is a separate interfac
 
 ## The MCP server
 - Lives in `mcp-server/` and grew out of Exercise 1.
-- It stays a separate JSON-RPC interface and is not reimplemented as a direct database client from the web app.
+- It stays a separate JSON-RPC interface and reuses StudySync service functions for project data.
 - It is started with `npm run mcp` and continues to expose course data tools only.
 - Any new tool needs a matching row in `SPEC.md` under the MCP tools table.
 

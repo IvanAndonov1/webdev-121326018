@@ -1,9 +1,9 @@
 
 const readline = require('node:readline');
-
-
 const fs = require('node:fs');
 const path = require('node:path');
+const groupsService = require('../src/services/groups');
+const sessionsService = require('../src/services/sessions');
 
 const lectures = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'lectures.json'), 'utf8')
@@ -44,6 +44,45 @@ function getTools() {
         properties: {},
       },
     },
+    {
+      name: 'list_groups',
+      description: 'Lists StudySync study groups for an authenticated MCP bearer token.',
+      inputSchema: { type: 'object', properties: { token: { type: 'string' } }, required: ['token'] },
+    },
+    {
+      name: 'join_group',
+      description: 'Joins an open study group for the authenticated MCP user.',
+      inputSchema: {
+        type: 'object',
+        properties: { token: { type: 'string' }, groupId: { type: 'integer' } },
+        required: ['token', 'groupId'],
+      },
+    },
+    {
+      name: 'list_sessions',
+      description: 'Lists upcoming sessions in a group where the authenticated MCP user is a member.',
+      inputSchema: {
+        type: 'object',
+        properties: { token: { type: 'string' }, groupId: { type: 'integer' } },
+        required: ['token', 'groupId'],
+      },
+    },
+    {
+      name: 'schedule_session',
+      description: 'Schedules a session for an authenticated MCP user who belongs to the group.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          token: { type: 'string' },
+          groupId: { type: 'integer' },
+          title: { type: 'string' },
+          startsAt: { type: 'string' },
+          endsAt: { type: 'string' },
+          location: { type: 'string' },
+        },
+        required: ['token', 'groupId', 'title', 'startsAt', 'endsAt'],
+      },
+    },
   ];
 }
 
@@ -74,7 +113,24 @@ function rpcError(id, code, message) {
 
 
 
-function callTool(id, name, args = {}) {
+function resolveUserId(token) {
+  if (!token || typeof token !== 'string') return null;
+  const mappings = process.env.MCP_TOKENS || '';
+  for (const mapping of mappings.split(',')) {
+    const separator = mapping.lastIndexOf(':');
+    if (separator < 1) continue;
+    if (mapping.slice(0, separator) === token) {
+      const userId = Number(mapping.slice(separator + 1));
+      if (Number.isInteger(userId) && userId > 0) return userId;
+    }
+  }
+  const singleToken = process.env.MCP_TOKEN || '';
+  const singleUser = Number(process.env.MCP_USER_ID || 0);
+  if (singleToken && singleToken === token && Number.isInteger(singleUser) && singleUser > 0) return singleUser;
+  return null;
+}
+
+async function callTool(id, name, args = {}) {
   switch (name) {
     case 'find_lecture': {
       const lecture = lectures.find(
@@ -101,6 +157,55 @@ function callTool(id, name, args = {}) {
       );
     }
 
+    case 'list_groups': {
+      const userId = resolveUserId(args.token);
+      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
+      try {
+        const groups = await groupsService.getUserGroups(userId);
+        return toolResponse(id, JSON.stringify(groups));
+      } catch (error) {
+        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+      }
+    }
+
+    case 'join_group': {
+      const userId = resolveUserId(args.token);
+      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
+      try {
+        const membership = await groupsService.joinGroup(userId, args.groupId);
+        return toolResponse(id, JSON.stringify(membership));
+      } catch (error) {
+        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+      }
+    }
+
+    case 'list_sessions': {
+      const userId = resolveUserId(args.token);
+      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
+      try {
+        const sessions = await sessionsService.getUpcomingSessions(userId, args.groupId);
+        return toolResponse(id, JSON.stringify(sessions));
+      } catch (error) {
+        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+      }
+    }
+
+    case 'schedule_session': {
+      const userId = resolveUserId(args.token);
+      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
+      try {
+        const session = await sessionsService.scheduleSession(userId, args.groupId, {
+          title: args.title,
+          location: args.location,
+          startsAt: args.startsAt,
+          endsAt: args.endsAt,
+        });
+        return toolResponse(id, JSON.stringify(session));
+      } catch (error) {
+        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+      }
+    }
+
     default:
         return rpcError(id, -32602, `Unknown tool: ${name}`);
   }
@@ -108,7 +213,7 @@ function callTool(id, name, args = {}) {
 
 
 
-function handle(message) {
+async function handle(message) {
   switch (message.method) {
     case 'initialize':
       return {
@@ -161,12 +266,12 @@ const rl = readline.createInterface({
   crlfDelay: Infinity,
 });
 
-rl.on('line', (line) => {
+rl.on('line', async (line) => {
   console.error(`got: ${line}`);
 
   try {
     const message = JSON.parse(line);
-    const response = handle(message);
+    const response = await handle(message);
 
     if (response !== null) {
       send(response);

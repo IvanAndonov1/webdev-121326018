@@ -39,6 +39,10 @@ Study groups.
 | `find_group` | Finds one study group by its name or identifier and returns its details. | Signed-in members. |
 | `create_group` | Creates a new group and stores the database row if the data is valid. | Signed-in members. |
 | `delete_group` | Removes a group row from the database after verifying the caller is allowed to change it. | Signed-in members and admin workflows. |
+| `list_groups` | Lists the authenticated student's joined StudySync groups through the shared group service. | Authenticated MCP bearer token. |
+| `join_group` | Joins an open study group through the shared membership service and enforces capacity and duplicate rules. | Authenticated MCP bearer token. |
+| `list_sessions` | Lists upcoming sessions for a group when the authenticated MCP user is a member. | Authenticated MCP bearer token. |
+| `schedule_session` | Creates a study session through the shared scheduling service and enforces membership and overlap rules. | Authenticated MCP bearer token. |
 
 ## UI
 - Stack: Node.js, Express, PostgreSQL, HTML, CSS, and a small browser script with no extra framework.
@@ -74,6 +78,21 @@ Study groups.
 - [AC-17] Malicious HTML stored in a group name or description is rendered as text by browser code instead of executing.
 - [AC-18] Database setup is repeatable and test state is isolated, resetting only the dedicated test database.
 
+### Slice 2: study-group membership and session scheduling
+- [AC-19] A signed-in student joins an open study group and PostgreSQL records exactly one membership.
+- [AC-20] Attempting to join the same group twice returns 409 Conflict and leaves one membership row.
+- [AC-21] Attempting to join a full study group returns 409 Conflict and inserts no membership.
+- [AC-22] A member schedules a valid session and the session appears in the group's upcoming-session list.
+- [AC-23] Scheduling a partially, fully, or identically overlapping session in the same group returns 409 Conflict and saves no session.
+- [AC-24] A session whose end is not later than its start returns 422 Unprocessable Entity.
+- [AC-25] The authenticated session creator can reschedule or cancel only their own session.
+- [AC-26] Another authenticated student attempting to modify or cancel another user's session receives 403 Forbidden.
+- [AC-27] An unauthenticated user attempting to create, modify, or cancel a session receives 401 Unauthorized.
+- [AC-28] A nonexistent study group or session returns 404 Not Found.
+- [AC-29] The browser clearly shows loading, empty, success, and error states for membership and scheduling.
+- [AC-30] Project MCP tools call the shared service functions and enforce the same authenticated identity and authorization rules as the HTTP API.
+- [AC-31] Model-assisted study suggestions are valid, labeled, and fall back deterministically without preventing manual scheduling.
+
 ## Traceability
 | Criterion | Test |
 | --- | --- |
@@ -95,6 +114,19 @@ Study groups.
 | AC-16 | `tests/app.test.js` protected page and API authentication |
 | AC-17 | `tests/app.test.js` malicious HTML is treated as text |
 | AC-18 | `tests/app.test.js` database reset and repeatable setup |
+| AC-19 | `tests/exercise3.test.js` duplicate and capacity membership rules |
+| AC-20 | `tests/exercise3.test.js` duplicate and capacity membership rules |
+| AC-21 | `tests/exercise3.test.js` HTTP duplicate join and unauthenticated membership |
+| AC-22 | `tests/exercise3.test.js` overlap and boundary scheduling |
+| AC-23 | `tests/exercise3.test.js` overlap and boundary scheduling |
+| AC-24 | `tests/exercise3.test.js` invalid intervals and unauthenticated scheduling |
+| AC-25 | `tests/exercise3.test.js` creator-only reschedule and cancel |
+| AC-26 | `tests/exercise3.test.js` creator-only reschedule and cancel |
+| AC-27 | `tests/exercise3.test.js` invalid intervals and unauthenticated scheduling |
+| AC-28 | `tests/exercise3.test.js` nonexistent resources |
+| AC-29 | `tests/exercise3.test.js` browser states and model fallback |
+| AC-30 | `tests/exercise3.test.js` MCP project tools reuse services |
+| AC-31 | `tests/exercise3.test.js` browser states and model fallback |
 
 ## Spec vs result
 - Passed criteria: A local sign-in flow exists, authenticated API calls work against PostgreSQL, unauthenticated requests are rejected, session fixation prevention is tested, logout clears the session, and the browser script uses text-only rendering instead of `innerHTML`.

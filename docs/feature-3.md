@@ -1,0 +1,7 @@
+# Exercise 3 architecture note
+
+An HTTP scheduling request begins in `public/groups.html`, then `public/groups.js` sends JSON to `POST /api/groups/:id/sessions`. The route handler in `src/app.js` reads only `req.session.user.id`, calls `src/services/sessions.js::scheduleSession`, validates the interval and membership, and invokes a data-access function in `src/db.js`. PostgreSQL stores the row in `study_sessions`; the `study_sessions_valid_interval` check rejects invalid intervals, and the `study_sessions_no_overlap` exclusion constraint prevents overlapping active intervals within the same group. Success returns JSON with status 201 and updates the browser's sessions list. Conflicts return 409, invalid intervals 422, missing data 404, and unauthorized writes 401 or 403.
+
+The MCP path follows the same rule: `mcp-server/server.js` resolves a bearer token to a server-side user id, then calls `groupsService.joinGroup` or `sessionsService.scheduleSession`. It never writes SQL or accepts a client-supplied user id as proof of identity. HTTP and MCP therefore share membership, interval, conflict, and creator-authorization rules in the service layer.
+
+One mismatch found during implementation was that the original architecture route handlers called `src/db.js` directly and had no genuine service layer. It was corrected for Exercise 3; all membership, session, and model-facing scheduling logic now lives in reusable modules, while the existing group creation/deletion flow remains on its established data-access path.

@@ -2,6 +2,30 @@ const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
 const db = require('./db');
+const groupsService = require('./services/groups');
+const sessionsService = require('./services/sessions');
+const modelService = require('./services/model');
+const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('./errors');
+
+function safeNextDestination(value) {
+  if (typeof value !== 'string') return '/study-groups';
+  if (!/^\/(?!\/)/.test(value)) return '/study-groups';
+  try {
+    const url = new URL(value, 'http://studysync.local');
+    if (url.origin !== 'http://studysync.local') return '/study-groups';
+  } catch {
+    return '/study-groups';
+  }
+  return value;
+}
+
+function sendDomainError(res, error) {
+  if (error instanceof ValidationError) return res.status(422).json({ error: error.message });
+  if (error instanceof NotFoundError) return res.status(404).json({ error: error.message });
+  if (error instanceof ForbiddenError) return res.status(403).json({ error: error.message });
+  if (error instanceof ConflictError) return res.status(409).json({ error: error.message });
+  return res.status(500).json({ error: 'Unable to complete the request.' });
+}
 
 function getSessionSecret() {
   if (process.env.NODE_ENV === 'production') {
@@ -93,7 +117,7 @@ function createApp() {
           return res.status(500).json({ error: 'Unable to save the session.' });
         }
 
-        const redirectUrl = typeof req.body?.next === 'string' && req.body.next ? req.body.next : '/study-groups';
+        const redirectUrl = safeNextDestination(req.body?.next);
         return res.redirect(redirectUrl);
       });
     });
@@ -125,7 +149,7 @@ function createApp() {
 
   app.get('/api/groups', requireApiAuth, async (req, res) => {
     try {
-      const groups = await db.getGroups();
+      const groups = await db.getGroups(req.session.user.id);
       return res.json(groups.map((group) => ({
         ...group,
         is_owner: Number(group.owner_id) === Number(req.session.user.id),
@@ -147,6 +171,68 @@ function createApp() {
     } catch (error) {
       return res.status(400).json({ error: error.message || 'Unable to create the group.' });
     }
+  });
+
+  app.post('/api/groups/:id/join', requireApiAuth, async (req, res) => {
+    try {
+      const membership = await groupsService.joinGroup(req.session.user.id, req.params.id);
+      return res.status(201).json(membership);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
+  app.get('/api/groups/me', requireApiAuth, async (req, res) => {
+    try {
+      const groups = await groupsService.getUserGroups(req.session.user.id);
+      return res.json(groups);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
+  app.get('/api/groups/:id/sessions', requireApiAuth, async (req, res) => {
+    try {
+      const sessions = await sessionsService.getUpcomingSessions(req.session.user.id, req.params.id);
+      return res.json(sessions);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
+  app.post('/api/groups/:id/sessions', requireApiAuth, async (req, res) => {
+    try {
+      const session = await sessionsService.scheduleSession(req.session.user.id, req.params.id, req.body);
+      return res.status(201).json(session);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
+  app.patch('/api/sessions/:id', requireApiAuth, async (req, res) => {
+    try {
+      const session = await sessionsService.rescheduleSession(req.session.user.id, req.params.id, req.body);
+      return res.json(session);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
+  app.delete('/api/sessions/:id', requireApiAuth, async (req, res) => {
+    try {
+      await sessionsService.cancelSession(req.session.user.id, req.params.id);
+      return res.status(204).end();
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
+  app.post('/api/model/suggestions', requireApiAuth, async (req, res) => {
+    const result = await modelService.generateStudySuggestions({
+      topic: req.body?.topic,
+      goal: req.body?.goal,
+    });
+    return res.json(result);
   });
 
   app.delete('/api/groups/:id', requireApiAuth, async (req, res) => {

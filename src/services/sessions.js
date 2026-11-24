@@ -34,7 +34,7 @@ async function getUpcomingSessions(userId, groupId) {
   if (!group) throw new NotFoundError('Study group not found.');
   const membership = await db.isGroupMember(userId, groupId);
   if (!membership.isMember) throw new ForbiddenError('Only group members can view these sessions.');
-  return db.getUpcomingSessions(groupId);
+  return db.getUpcomingSessions(groupId, userId);
 }
 
 async function rescheduleSession(userId, sessionId, input) {

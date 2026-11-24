@@ -10,12 +10,20 @@
       .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
       form { background: white; border-radius: 12px; padding: 1rem; box-shadow: 0 10px 24px rgba(15,23,42,.08); margin-bottom: 1rem; }
       label { display: block; margin-bottom: .4rem; font-weight: 600; }
-      input, textarea { width: 100%; box-sizing: border-box; padding: .7rem; margin-bottom: 1rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+      input, textarea, select { width: 100%; box-sizing: border-box; padding: .7rem; margin-bottom: 1rem; border: 1px solid #cbd5e1; border-radius: 8px; }
       button { background: #2563eb; color: white; border: none; border-radius: 8px; padding: .75rem 1rem; cursor: pointer; }
+      button:disabled { opacity: .55; cursor: not-allowed; }
+      button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
       .logout { background: #0f172a; }
       ul { list-style: none; padding: 0; }
       li { background: white; border-radius: 12px; padding: 1rem; margin-bottom: .75rem; box-shadow: 0 10px 24px rgba(15,23,42,.05); }
       .meta { display: flex; justify-content: space-between; gap: 1rem; }
+      .status { min-height: 1.25rem; padding: .5rem 0; }
+      .error { color: #b91c1c; }
+      .success { color: #166534; }
+      .suggestions { background: #eff6ff; border-radius: 8px; padding: .75rem; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+      @media (max-width: 600px) { body { padding: 1rem; } .topbar, .meta { align-items: flex-start; flex-direction: column; } }
     </style>
   </head>
   <body>
@@ -41,6 +49,47 @@
       <section aria-live="polite">
         <h2>Groups</h2>
         <ul id="groups-list"></ul>
+      </section>
+
+      <section class="grid" aria-label="Study scheduling">
+        <form id="session-form">
+          <h2>Schedule a study session</h2>
+          <label for="selected-group">Study group</label>
+          <select id="selected-group" name="groupId" required></select>
+
+          <label for="session-title">Topic</label>
+          <input id="session-title" name="title" maxlength="160" required />
+
+          <label for="session-location">Location</label>
+          <input id="session-location" name="location" maxlength="255" />
+
+          <label for="session-start">Start</label>
+          <input id="session-start" name="startsAt" type="datetime-local" required />
+
+          <label for="session-end">End</label>
+          <input id="session-end" name="endsAt" type="datetime-local" required />
+
+          <button type="submit">Schedule session</button>
+          <p id="session-status" class="status" role="status"></p>
+        </form>
+
+        <section>
+          <h2>Upcoming sessions</h2>
+          <div id="sessions-loading" class="status" hidden>Loading sessions...</div>
+          <div id="sessions-empty" class="status" hidden>No upcoming sessions.</div>
+          <div id="sessions-error" class="status error" hidden></div>
+          <ul id="sessions-list"></ul>
+        </section>
+      </section>
+
+      <section>
+        <h2>Study suggestion</h2>
+        <form id="suggestion-form">
+          <label for="suggestion-topic">Topic or goal</label>
+          <input id="suggestion-topic" name="topic" maxlength="200" />
+          <button type="submit">Get suggestion</button>
+        </form>
+        <div id="suggestions-output" class="suggestions status" aria-live="polite">Suggestions appear here.</div>
       </section>
     </main>
 

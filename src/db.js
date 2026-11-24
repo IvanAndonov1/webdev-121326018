@@ -141,15 +141,22 @@ async function getUserByEmail(email) {
   return result.rows[0] || null;
 }
 
-async function getGroups() {
+async function getGroups(userId) {
   const result = await pool.query(
     `SELECT g.id, g.name, g.description, g.created_at,
             g.owner_id, u.name AS owner_name,
-            c.code AS course_code, c.title AS course_title
+            c.code AS course_code, c.title AS course_title,
+            g.max_members,
+            (SELECT COUNT(*)::int FROM group_memberships WHERE group_id = g.id) AS member_count,
+            EXISTS (
+              SELECT 1 FROM group_memberships gm
+              WHERE gm.group_id = g.id AND gm.user_id = $1
+            ) AS is_member
      FROM study_groups g
      JOIN users u ON u.id = g.owner_id
      JOIN courses c ON c.id = g.course_id
      ORDER BY g.created_at DESC, g.id DESC`,
+    [userId],
   );
   return result.rows;
 }
@@ -300,15 +307,16 @@ async function createSession({ userId, groupId, title, startsAt, endsAt, locatio
   return result.rows[0];
 }
 
-async function getUpcomingSessions(groupId) {
+async function getUpcomingSessions(groupId, userId) {
   const result = await pool.query(
     `SELECT s.id, s.group_id, s.created_by, s.title, s.starts_at, s.ends_at,
-            s.location, s.created_at, s.updated_at, s.cancelled_at, u.name AS creator_name
+            s.location, s.created_at, s.updated_at, s.cancelled_at, u.name AS creator_name,
+            (s.created_by = $2) AS can_modify
      FROM study_sessions s
      JOIN users u ON u.id = s.created_by
      WHERE s.group_id = $1 AND s.cancelled_at IS NULL AND s.ends_at > NOW()
      ORDER BY s.starts_at ASC, s.id ASC`,
-    [groupId],
+    [groupId, userId],
   );
   return result.rows;
 }
