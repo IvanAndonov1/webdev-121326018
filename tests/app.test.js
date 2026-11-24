@@ -481,6 +481,39 @@ test('database migration and join transaction error fallbacks are exercised', as
     });
     await assert.rejects(() => db.joinGroup(1, 1), /join failed/);
 
+    const joinState = (scenario) => ({
+      async query(sql) {
+        if (sql === 'SELECT pg_advisory_xact_lock($1)') return;
+        if (String(sql).startsWith('SELECT id, max_members')) {
+          if (scenario === 'not-found') return { rowCount: 0, rows: [] };
+          return { rowCount: 1, rows: [{ id: 1, max_members: 1 }] };
+        }
+        if (String(sql).startsWith('SELECT id FROM group_memberships')) {
+          if (scenario === 'duplicate') return { rowCount: 1, rows: [{ id: 1 }] };
+          return { rowCount: 0, rows: [] };
+        }
+        if (String(sql).startsWith('SELECT COUNT(*)::int')) {
+          return { rowCount: 1, rows: [{ count: scenario === 'full' ? 1 : 0 }] };
+        }
+        if (String(sql).includes('INSERT INTO group_memberships')) {
+          return { rowCount: 1, rows: [{ id: 1, user_id: 1, group_id: 1, role: 'member', joined_at: '2027-01-01' }] };
+        }
+        return;
+      },
+      release() {},
+    });
+    db.pool.connect = async () => joinState('not-found');
+    assert.deepEqual(await db.joinGroup(1, 999), { status: 'not-found' });
+    db.pool.connect = async () => joinState('duplicate');
+    assert.deepEqual(await db.joinGroup(1, 1), { status: 'duplicate' });
+    db.pool.connect = async () => joinState('full');
+    assert.deepEqual(await db.joinGroup(1, 1), { status: 'full' });
+    db.pool.connect = async () => joinState('joined');
+    assert.deepEqual(await db.joinGroup(1, 1), {
+      status: 'joined',
+      membership: { id: 1, user_id: 1, group_id: 1, role: 'member', joined_at: '2027-01-01' },
+    });
+
     db.pool.query = async (sql) => {
       if (String(sql).includes('UPDATE study_sessions')) return { rows: [] };
       if (String(sql).includes('SELECT * FROM study_sessions')) return { rowCount: 0, rows: [] };
@@ -501,6 +534,7 @@ test('database migration and join transaction error fallbacks are exercised', as
     assert.equal(await db.getSessionById(999), null);
     assert.equal(await db.cancelSession(999), false);
     assert.equal(await db.getGroupById(999), null);
+    assert.deepEqual(await db.isGroupMember(999, 999), { status: 'not-found', isMember: false });
     assert.equal(await db.getUserByEmail('missing@coverage.local'), null);
     assert.deepEqual(await db.getUserGroups(999), []);
     assert.deepEqual(await db.getUpcomingSessions(999, 999), []);
@@ -512,6 +546,17 @@ test('database migration and join transaction error fallbacks are exercised', as
       endsAt: '2027-01-01T11:00:00Z',
       location: '',
     }), { id: 1 });
+
+    db.pool.query = async (sql) => {
+      if (String(sql).startsWith('SELECT id FROM study_groups')) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      if (String(sql).includes('FROM group_memberships')) {
+        return { rowCount: 0, rows: [] };
+      }
+      return { rowCount: 0, rows: [] };
+    };
+    assert.deepEqual(await db.isGroupMember(999, 1), { status: 'ok', isMember: false });
 
     db.pool.query = async (sql) => {
       if (String(sql).includes('FROM study_groups g')) {

@@ -238,6 +238,7 @@ async function joinGroup(userId, groupId) {
     const group = await client.query('SELECT id, max_members FROM study_groups WHERE id = $1', [groupId]);
     if (group.rowCount === 0) {
       await client.query('ROLLBACK');
+      client.release();
       return { status: 'not-found' };
     }
     const existing = await client.query(
@@ -246,6 +247,7 @@ async function joinGroup(userId, groupId) {
     );
     if (existing.rowCount > 0) {
       await client.query('ROLLBACK');
+      client.release();
       return { status: 'duplicate' };
     }
     const count = await client.query(
@@ -254,6 +256,7 @@ async function joinGroup(userId, groupId) {
     );
     if (count.rows[0].count >= Number(group.rows[0].max_members)) {
       await client.query('ROLLBACK');
+      client.release();
       return { status: 'full' };
     }
     const membership = await client.query(
@@ -262,13 +265,16 @@ async function joinGroup(userId, groupId) {
       [userId, groupId],
     );
     await client.query('COMMIT');
+    client.release();
     return { status: 'joined', membership: membership.rows[0] };
   } catch (error) {
     await client.query('ROLLBACK');
-    if (error.code === '23505') return { status: 'duplicate' };
-    throw error;
-  } finally {
+    if (error.code === '23505') {
+      client.release();
+      return { status: 'duplicate' };
+    }
     client.release();
+    throw error;
   }
 }
 

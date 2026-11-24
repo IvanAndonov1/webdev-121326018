@@ -108,7 +108,8 @@ The only additional implementation choices were closely scoped to the approved E
 
 - **Goal:** Close uncovered service, route, migration, transaction, and model fallback behavior and bring the repository to the required incremental-commit count.
 - **Checkpoints:** Added direct tests for domain-error mapping, redirect guards, migration success/failure, join transaction fallbacks, service authorization/error branches, model validation, and database row fallbacks. The complete suite passes 32/32.
-- **Coverage status:** The latest coverage run passes 100% line coverage and 100% function coverage. Branch coverage is 99.24% overall and is not yet reported as passing; database branch coverage is 97.37%, so the existing 100% branch threshold remains unmet. No threshold was changed and no test was weakened.
+- **Coverage status:** The latest coverage run passes 100% line, branch, and function coverage. No threshold was changed and no test was weakened.
+- **Corrections:** Expanded join and membership transaction outcomes, then made database client release explicit per join result to remove the remaining uncovered transaction path.
 - **Commit:** Test and database fallback work was committed separately as `dfd5856`.
 - **Verification:** Exercise 1 MCP conformance passes 12/12, Exercise 2 passes 32/32, and Exercise 3 passes 18/18. The full diff remains limited to Exercise 3 implementation, tests, and documentation.
 
