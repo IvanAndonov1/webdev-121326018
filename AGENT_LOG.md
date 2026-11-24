@@ -104,6 +104,14 @@ This file records interactions with AI agents during the Web Development course.
 
 The only additional implementation choices were closely scoped to the approved Exercise 3 feature: a server-side bearer-token/MCP user mapping, a model suggestion endpoint, migration-state tracking, UTC/TIMESTAMPTZ documentation, and additional pending-spec tests for genuinely future provider linking and extra-screen criteria. These additions support the requested feature and truthful traceability. No unrelated files or dependencies were added.
 
+## 2026-11-24 · Coverage and incremental commit follow-up
+
+- **Goal:** Close uncovered service, route, migration, transaction, and model fallback behavior and bring the repository to the required incremental-commit count.
+- **Checkpoints:** Added direct tests for domain-error mapping, redirect guards, migration success/failure, join transaction fallbacks, service authorization/error branches, model validation, and database row fallbacks. The complete suite passes 32/32.
+- **Coverage status:** The latest coverage run passes 100% line coverage and 100% function coverage. Branch coverage is 99.24% overall and is not yet reported as passing; database branch coverage is 97.37%, so the existing 100% branch threshold remains unmet. No threshold was changed and no test was weakened.
+- **Commit:** Test and database fallback work was committed separately as `dfd5856`.
+- **Verification:** Exercise 1 MCP conformance passes 12/12, Exercise 2 passes 32/32, and Exercise 3 passes 18/18. The full diff remains limited to Exercise 3 implementation, tests, and documentation.
+
 ## 2026-11-17 · Final Exercise 2 corrections
 
 - **Goal:** Replace SHA-256 password storage with bcrypt, restore the course/group/membership relational model, and enforce study-group ownership authorization without changing Exercise 1 MCP behavior.
