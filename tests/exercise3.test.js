@@ -576,10 +576,10 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
   });
 });
 
-test('AC-6 provider account linking is explicitly pending', () => {
+test('AC-6 verified provider sign-in and account linking have behavioral test coverage', () => {
   const fs = require('node:fs');
-  const spec = fs.readFileSync(require('node:path').join(__dirname, '..', 'SPEC.md'), 'utf8');
-  assert.match(spec, /Google or another provider-based sign-in and secure account linking are implemented in the full project/);
+  const tests = fs.readFileSync(require('node:path').join(__dirname, 'google-auth.test.js'), 'utf8');
+  assert.match(tests, /AC-6 verified Google sign-in links to the local account and preserves memberships and sessions/);
 });
 
 test('AC-7 additional full-project screens and keyboard behavior are explicitly pending', () => {

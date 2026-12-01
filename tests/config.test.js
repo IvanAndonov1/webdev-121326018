@@ -34,6 +34,10 @@ test('configuration accepts a valid test environment and uses safe development d
   });
   assert.equal(validatePort(undefined), 3000);
   assert.equal(loadConfig({ ...validEnvironment, NODE_ENV: undefined }).nodeEnv, 'development');
+  assert.throws(
+    () => loadConfig({ ...validEnvironment, GOOGLE_CLIENT_ID: 'configured-client-id' }),
+    /GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set or both be left empty/,
+  );
 });
 
 test('configuration names missing, malformed, and insecure database settings', () => {
@@ -90,6 +94,33 @@ test('startup rejects missing and malformed database configuration without expos
   assert.equal(productionWithoutTls.status, 1);
   assert.match(`${productionWithoutTls.stdout}${productionWithoutTls.stderr}`, /DATABASE_URL must require TLS/);
   assert.doesNotMatch(`${productionWithoutTls.stdout}${productionWithoutTls.stderr}`, /password/);
+});
+
+test('test-mode database initialization refuses non-dedicated or malformed URLs before connecting', () => {
+  const script = [
+    "const db = require('./src/db');",
+    "db.initializeDatabase().then(() => process.exit(2)).catch((error) => { console.log(error.message); process.exit(0); });",
+  ].join(' ');
+  for (const databaseUrl of [
+    'postgresql://test:test@db.example.test/study_groups_prod',
+    'not-a-database-url',
+  ]) {
+    const result = spawnSync(process.execPath, ['-e', script], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        DATABASE_URL: databaseUrl,
+      },
+    });
+    assert.equal(result.status, 0);
+    assert.match(
+      `${result.stdout}${result.stderr}`,
+      /Database initialization in tests requires a dedicated local test database/,
+    );
+    assert.doesNotMatch(`${result.stdout}${result.stderr}`, /study_groups_prod|not-a-database-url/);
+  }
 });
 
 test('configuration validates environment, port, and public origin', () => {

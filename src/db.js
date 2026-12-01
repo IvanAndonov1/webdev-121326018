@@ -21,6 +21,18 @@ async function verifyPassword(password, hash) {
 }
 
 async function initializeDatabase(targetPool = pool) {
+  if (process.env.NODE_ENV === 'test') {
+    let databaseName;
+    try {
+      databaseName = getDatabaseName(connectionString);
+    } catch {
+      throw new Error('Database initialization in tests requires a dedicated local test database.');
+    }
+    if (!isDedicatedTestDatabaseName(databaseName, connectionString)) {
+      throw new Error('Database initialization in tests requires a dedicated local test database.');
+    }
+  }
+
   const schemaPath = path.join(__dirname, '..', 'db', 'schema.sql');
   const schema = fs.readFileSync(schemaPath, 'utf8');
   await targetPool.query(schema);
@@ -167,6 +179,46 @@ async function getUserByEmail(email) {
   const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
   if (result.rows.length === 0) return null;
   return result.rows[0];
+}
+
+async function getUserById(userId) {
+  const result = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+  return result.rows[0] || null;
+}
+
+async function getUserByGoogleSub(googleSub) {
+  const result = await pool.query('SELECT * FROM users WHERE google_sub = $1', [googleSub]);
+  return result.rows[0] || null;
+}
+
+async function getUsersByNormalizedEmail(email) {
+  const result = await pool.query(
+    'SELECT * FROM users WHERE lower(email) = $1 ORDER BY id',
+    [email],
+  );
+  return result.rows;
+}
+
+async function attachGoogleSubject(userId, googleSub) {
+  const result = await pool.query(
+    `UPDATE users
+     SET google_sub = $2
+     WHERE id = $1 AND google_sub IS NULL
+     RETURNING *`,
+    [userId, googleSub],
+  );
+  return result.rows[0] || null;
+}
+
+async function createGoogleUser({ email, name, googleSub }) {
+  const result = await pool.query(
+    `INSERT INTO users (email, password_hash, name, google_sub)
+     VALUES ($1, NULL, $2, $3)
+     ON CONFLICT DO NOTHING
+     RETURNING *`,
+    [email, name, googleSub],
+  );
+  return result.rows[0] || null;
 }
 
 async function getGroups(userId) {
@@ -395,6 +447,11 @@ module.exports = {
   isDedicatedTestDatabaseName,
   seedDevelopmentData,
   getUserByEmail,
+  getUserById,
+  getUserByGoogleSub,
+  getUsersByNormalizedEmail,
+  attachGoogleSubject,
+  createGoogleUser,
   getGroups,
   createGroup,
   deleteGroup,

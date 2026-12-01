@@ -102,6 +102,14 @@ function loadConfig(environment = process.env) {
   const port = validatePort(environment.PORT);
   const databaseUrl = validateDatabaseUrl(environment.DATABASE_URL, nodeEnv);
   const publicBaseUrl = validatePublicBaseUrl(environment.PUBLIC_BASE_URL, nodeEnv, port);
+  const hasGoogleClientId = String(environment.GOOGLE_CLIENT_ID || '').trim().length > 0;
+  const hasGoogleClientSecret = String(environment.GOOGLE_CLIENT_SECRET || '').trim().length > 0;
+  if (hasGoogleClientId !== hasGoogleClientSecret) {
+    throw configurationError(
+      'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
+      'must both be set or both be left empty.',
+    );
+  }
 
   return { nodeEnv, sessionSecret, port, databaseUrl, publicBaseUrl };
 }

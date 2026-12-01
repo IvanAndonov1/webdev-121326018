@@ -10,6 +10,7 @@ This file records AI agent usage during the Web Development course.
 | 2026-11-17 | Copilot SDK in VS Code | — | — | Final Exercise 2 password, schema, ownership, test, and documentation corrections | — |
 | 2026-11-24 | Copilot SDK in VS Code | — | — | Exercise 3 implementation, PostgreSQL migration, services, API, UI, model, MCP, tests, checkers, and logs | — |
 | 2026-11-24 | Copilot SDK in VS Code | — | — | Exercise 3 CI isolation, MCP security, real protocol integration tests, specification, and documentation corrections | — |
+| 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 Stage 3 Google OAuth linking and PostgreSQL production sessions | — |
 
 ## Session Notes
 
@@ -20,6 +21,8 @@ Gemini successfully connected to the custom MCP server and discovered its two to
 The recorded token counts come from Gemini CLI's usage statistics. They do not represent a successful MCP tool execution.
 
 The 2026-11-17 Copilot SDK session was used to audit the repository, confirm the missing project state, and complete the Exercise 2 remediation described in the review notes.
+
+The 2026-12-01 Copilot SDK session used injected Google OAuth fakes and an isolated local PostgreSQL database. No real OAuth credentials or provider requests were used.
 
 ## Pricing Reference
 

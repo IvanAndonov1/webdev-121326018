@@ -1,3 +1,6 @@
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5433/studysync_test';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -37,7 +40,19 @@ async function withTestSchema(schemaName, run) {
   }
 }
 
+test('database initialization remains available outside test mode', async () => {
+  assertDedicatedTestDatabase();
+  const originalEnvironment = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'development';
+    await db.initializeDatabase();
+  } finally {
+    process.env.NODE_ENV = originalEnvironment;
+  }
+});
+
 test('AC-33 fresh and Exercise 3 databases apply new migrations once without losing records', async () => {
+  assertDedicatedTestDatabase();
   await db.pool.query('CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public');
 
   await withTestSchema('studysync_fresh_migration_test', async (freshPool) => {

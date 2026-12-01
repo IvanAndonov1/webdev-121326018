@@ -26,8 +26,10 @@ The current code does not yet have a full service-layer architecture. The actual
 - Browser script → authenticated API route → data access helper → PostgreSQL
 - Browser script → authenticated API route → service layer → data access helper → PostgreSQL
 - MCP tool → authenticated token mapping → service layer → data access helper → PostgreSQL
+- Google OAuth route → state/PKCE verification → `src/services/google-auth.js` → data access helper → PostgreSQL
 
 This repository keeps the course MCP server separate from the Express app. Its Exercise 1 lecture tools remain unchanged, and Exercise 3 project tools reuse the shared StudySync service and data-access layers.
+Production browser sessions use the PostgreSQL `session` table through `connect-pg-simple`; development and tests use the in-memory session store.
 
 ## The model feature
 - The provider is named in exactly one file: `SPEC.md` under `The model feature`.

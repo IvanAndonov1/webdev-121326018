@@ -29,9 +29,9 @@ Study groups.
 
 ## Auth
 - Local: the app uses email and password sign-in against the `users` table in PostgreSQL.
-- Provider: Google OAuth is planned, but the flow is not implemented yet. Migration `003_google_accounts_and_sessions.sql` adds a unique Google subject field and permits a null password hash for provider-only users.
-- Linking: a user who signs in with both local and provider-based auth is treated as the same account when the email matches, and that logic is verified during future auth work.
-- Persistent session preparation: the same migration creates the PostgreSQL `session` table shape for the future `connect-pg-simple` store; the app still uses its existing session store until that integration is implemented.
+- Provider: Google OAuth uses OpenID Connect identity verification, session-bound state, PKCE, a nonce, and a verified email claim. Google configuration is optional; the local-password flow remains available when Google is not configured.
+- Linking: a verified Google email matching one StudySync account links that provider subject to the existing user row, preserving memberships and scheduled sessions. A signed-in user can explicitly link only a Google identity whose verified email matches that account. Ambiguous email matches, mismatched identities, and competing provider links are rejected.
+- Sessions: production uses the PostgreSQL `connect-pg-simple` store and the table introduced by migration `003_google_accounts_and_sessions.sql`; development and tests use the in-memory store. Production cookies are secure and trust the configured single hosting proxy.
 
 ## MCP tools
 | Tool | What it does | Who may call it |
@@ -56,7 +56,7 @@ Study groups.
 - `src/app.js` handles Express routes, login/logout flows, auth guarding, and authenticated API endpoints.
 - `src/db.js` owns database queries, repeatable schema bootstrap, numbered-migration execution, and deterministic development seeds.
 - `src/services/groups.js` enforces owner-only group editing/deletion; `src/services/sessions.js` enforces owner-only scheduling and member access to upcoming sessions for HTTP and MCP callers.
-- `db/migrations/003_google_accounts_and_sessions.sql` prepares nullable provider-only credentials, a unique Google subject, and the PostgreSQL session-store table without implementing OAuth or replacing the current session store.
+- `db/migrations/003_google_accounts_and_sessions.sql` adds provider-only account support, a unique Google subject, and the PostgreSQL session-store table used by production.
 - `public/groups.html` and `public/groups.js` render and update the study-groups page in the browser.
 - The Exercise 1 MCP server in `mcp-server/server.js` stays separate and is not used as a direct database layer for the web app.
 
@@ -107,7 +107,7 @@ Study groups.
 | AC-3 | `tests/app.test.js` course, group, and membership database relationships |
 | AC-4 | `tests/app.test.js` group course and owner foreign keys |
 | AC-5 | `tests/app.test.js` unique many-to-many membership |
-| AC-6 | Specification only; provider linking is a future project criterion |
+| AC-6 | `tests/google-auth.test.js` verified account linking, user/session preservation, unverified email rejection, collisions, and unauthorized linking |
 | AC-7 | Specification only; additional screens are a future project criterion |
 | AC-8 | `tests/exercise3.test.js` fake-provider model fallback and timeout behavior |
 | AC-9 | `tests/exercise3.test.js` real spawned-MCP protocol and StudySync tool integration |
@@ -138,6 +138,6 @@ Study groups.
 
 ## Spec vs result
 - Passed criteria: StudySync has local sign-in, PostgreSQL-backed groups and memberships, protected browser/API flows, owner-authorized group editing/deletion and session scheduling, member access to upcoming sessions, creator authorization, model fallback, and real protocol-level MCP tools.
-- Stage 2 database preparation: migration 003 is covered against fresh and existing Exercise 3 schemas; Google OAuth, verified-email linking, and persistent-session runtime integration remain unimplemented.
+- Stage 2 database preparation: migration 003 is covered against fresh and existing Exercise 3 schemas. Stage 3 behavioral tests exercise Google OAuth state/PKCE/nonce validation, verified-email linking, collisions, and PostgreSQL session persistence across app instances.
 - Missed or corrected behavior: Passwords use bcrypt instead of unsalted SHA-256, the MCP specification now lists only implemented tools, MCP bearer-token diagnostics do not expose raw requests, and test database resets are guarded and serialized.
-- Actual specification refinement after testing: AC-6 and AC-7 remain future criteria. AC-8, AC-9, AC-19 through AC-31 are implemented and mapped to regression tests; the project no longer claims provider linking or extra full-project screens that are outside this exercise.
+- Remaining full-project gap: AC-7's additional screen and keyboard-accessibility requirements are not yet fully verified; later UI work and manual accessibility checks remain necessary. Other criteria are mapped to their listed behavioral tests; passing checkers alone is not treated as evidence.

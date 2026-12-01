@@ -1,12 +1,18 @@
 const path = require('node:path');
+const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const express = require('express');
 const session = require('express-session');
+const connectPgSimple = require('connect-pg-simple');
 const db = require('./db');
 const groupsService = require('./services/groups');
 const sessionsService = require('./services/sessions');
 const modelService = require('./services/model');
+const googleAuthService = require('./services/google-auth');
 const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('./errors');
 const { validateSessionSecret } = require('./config');
+
+const GoogleSessionStore = connectPgSimple(session);
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 function safeNextDestination(value) {
   if (typeof value !== 'string') return '/study-groups';
@@ -56,9 +62,59 @@ function requireApiAuth(req, res, next) {
   return next();
 }
 
-function createApp() {
+function saveSession(req) {
+  return new Promise((resolve, reject) => {
+    req.session.save((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
+
+function regenerateSession(req) {
+  return new Promise((resolve, reject) => {
+    req.session.regenerate((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
+
+function matchesOAuthState(pending, providedState) {
+  if (
+    !pending
+    || typeof pending.state !== 'string'
+    || typeof providedState !== 'string'
+    || typeof pending.codeVerifier !== 'string'
+    || typeof pending.nonce !== 'string'
+    || !Number.isFinite(pending.issuedAt)
+  ) {
+    return false;
+  }
+  const age = Date.now() - pending.issuedAt;
+  if (age < 0 || age > OAUTH_STATE_TTL_MS) return false;
+  const expected = Buffer.from(pending.state);
+  const actual = Buffer.from(providedState);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+function createApp({
+  googleOAuthClientFactory = googleAuthService.createGoogleOAuthClient,
+  sessionStore: providedSessionStore,
+} = {}) {
   const app = express();
   const publicDir = path.join(__dirname, '..', 'public');
+  if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+  const sessionStore = providedSessionStore || (
+    process.env.NODE_ENV === 'production'
+      ? new GoogleSessionStore({
+        pool: db.pool,
+        tableName: 'session',
+        createTableIfMissing: false,
+        ttl: 60 * 60,
+      })
+      : undefined
+  );
 
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -75,11 +131,120 @@ function createApp() {
         maxAge: 60 * 60 * 1000,
       },
       rolling: true,
+      ...(sessionStore ? { store: sessionStore } : {}),
     }),
   );
 
   app.get('/login', (req, res) => {
     res.sendFile(path.join(publicDir, 'login.html'));
+  });
+
+  app.get('/auth/google', async (req, res) => {
+    let oauth;
+    try {
+      oauth = googleOAuthClientFactory();
+    } catch (error) {
+      if (error instanceof googleAuthService.GoogleOAuthConfigurationError) {
+        return res.status(503).json({ error: 'Google sign-in is not configured.' });
+      }
+      return res.status(500).json({ error: 'Unable to start Google sign-in.' });
+    }
+
+    const state = randomBytes(32).toString('base64url');
+    const codeVerifier = randomBytes(32).toString('base64url');
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+    const nonce = randomBytes(32).toString('base64url');
+    const userId = req.session.user?.id ?? null;
+
+    try {
+      const authorizationUrl = oauth.client.generateAuthUrl({
+        access_type: 'online',
+        scope: ['openid', 'email', 'profile'],
+        state,
+        nonce,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        redirect_uri: oauth.redirectUri,
+        prompt: 'select_account',
+      });
+      req.session.googleOAuth = { state, codeVerifier, nonce, userId, issuedAt: Date.now() };
+      await saveSession(req);
+      return res.redirect(authorizationUrl);
+    } catch {
+      delete req.session.googleOAuth;
+      return res.status(500).json({ error: 'Unable to start Google sign-in.' });
+    }
+  });
+
+  app.get('/auth/google/callback', async (req, res) => {
+    const pending = req.session?.googleOAuth;
+    if (!matchesOAuthState(pending, req.query.state)) {
+      return res.status(400).json({ error: 'Google sign-in state is invalid or expired.' });
+    }
+
+    delete req.session.googleOAuth;
+    try {
+      await saveSession(req);
+    } catch {
+      return res.status(500).json({ error: 'Unable to complete Google sign-in.' });
+    }
+
+    const pendingUserId = pending.userId ?? null;
+    const currentUserId = req.session.user?.id ?? null;
+    if (
+      (pendingUserId === null) !== (currentUserId === null)
+      || (pendingUserId !== null && Number(pendingUserId) !== Number(currentUserId))
+    ) {
+      return res.status(403).json({ error: 'The signed-in account changed during Google sign-in.' });
+    }
+    if (typeof req.query.error === 'string') {
+      return res.status(403).json({ error: 'Google sign-in was not completed.' });
+    }
+    if (typeof req.query.code !== 'string' || req.query.code.length === 0) {
+      return res.status(400).json({ error: 'Google did not return an authorization code.' });
+    }
+
+    let oauth;
+    try {
+      oauth = googleOAuthClientFactory();
+    } catch (error) {
+      if (error instanceof googleAuthService.GoogleOAuthConfigurationError) {
+        return res.status(503).json({ error: 'Google sign-in is not configured.' });
+      }
+      return res.status(500).json({ error: 'Unable to complete Google sign-in.' });
+    }
+
+    let identity;
+    try {
+      identity = await googleAuthService.verifyGoogleIdentity(oauth.client, {
+        code: req.query.code,
+        codeVerifier: pending.codeVerifier,
+        nonce: pending.nonce,
+        clientId: oauth.clientId,
+        redirectUri: oauth.redirectUri,
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenError || error instanceof ValidationError) {
+        return sendDomainError(res, error);
+      }
+      return res.status(502).json({ error: 'Unable to verify Google sign-in. Please try again.' });
+    }
+
+    let user;
+    try {
+      user = await googleAuthService.resolveGoogleAccount(identity, pendingUserId);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+
+    try {
+      if (pendingUserId === null) await regenerateSession(req);
+      req.session.user = { id: user.id, email: user.email, name: user.name };
+      await saveSession(req);
+    } catch {
+      return res.status(500).json({ error: 'Unable to save the authenticated session.' });
+    }
+    return res.redirect('/study-groups');
   });
 
   app.post('/login', async (req, res) => {
