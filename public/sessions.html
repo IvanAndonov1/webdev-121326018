@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StudySync | Study Sessions</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>Study sessions</h1>
+        <nav class="page-nav" aria-label="Main navigation">
+          <a href="/study-groups">Study groups</a>
+          <a href="/study-sessions" aria-current="page">Study sessions</a>
+        </nav>
+      </div>
+      <form action="/logout" method="post">
+        <button type="submit" class="secondary-button">Log out</button>
+      </form>
+    </header>
+
+    <main class="page-shell">
+      <section class="card">
+        <p id="groups-loading" class="status" role="status">Loading your study groups…</p>
+        <p id="groups-empty" class="empty-state" hidden>
+          Join a study group before viewing or scheduling its sessions.
+          <a href="/study-groups">Browse study groups</a>.
+        </p>
+        <p id="groups-error" class="status error-box" role="alert" hidden></p>
+
+        <div id="session-workspace" hidden>
+          <label for="selected-group">Study group</label>
+          <select id="selected-group" name="groupId"></select>
+          <p id="owner-guidance" class="demo-box" hidden>
+            Group members can view upcoming sessions. Only the group owner can schedule a session.
+          </p>
+
+          <div class="workspace-grid">
+            <form id="session-form" class="group-card" hidden>
+              <h2 id="session-form-title">Schedule a study session</h2>
+              <label for="session-title">Topic</label>
+              <input id="session-title" name="title" maxlength="160" required />
+
+              <label for="session-location">Location (optional)</label>
+              <input id="session-location" name="location" maxlength="255" />
+
+              <label for="session-start">Start</label>
+              <input id="session-start" name="startsAt" type="datetime-local" required />
+
+              <label for="session-end">End</label>
+              <input id="session-end" name="endsAt" type="datetime-local" required />
+
+              <div class="actions">
+                <button id="session-submit" type="submit">Schedule session</button>
+                <button id="session-edit-cancel" class="secondary-button" type="button" hidden>Stop editing</button>
+              </div>
+              <p id="session-status" class="status" role="status">Choose a group to get started.</p>
+            </form>
+
+            <section aria-labelledby="upcoming-title">
+              <h2 id="upcoming-title">Upcoming sessions</h2>
+              <p id="sessions-loading" class="status" role="status" hidden>Loading sessions…</p>
+              <p id="sessions-empty" class="empty-state" hidden>No upcoming sessions for this group yet.</p>
+              <p id="sessions-error" class="status error-box" role="alert" hidden></p>
+              <ul id="sessions-list" class="list-reset" aria-live="polite"></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script src="/sessions.js" defer></script>
+  </body>
+</html>

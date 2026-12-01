@@ -48,8 +48,9 @@ Study groups.
 
 ## UI
 - Stack: Node.js, Express, PostgreSQL, HTML, CSS, and a small browser script with no extra framework.
-- Screens: login page, protected study-groups page, group create form, and empty/error states for the list.
-- The app keeps the main flow keyboard-friendly, uses visible focus styles, and avoids unsafe HTML interpolation when displaying stored values.
+- Screens: login page, protected study-groups page with course selection and group management, and protected study-session page.
+- Shared design tokens define spacing, color, typography, and card styles. Screens provide loading, empty, error, and success feedback.
+- The app uses visible focus styles, 44-pixel minimum interactive controls, labeled inputs, and safe text rendering for stored values. Actual viewport, contrast, keyboard, and assistive-technology checks remain manual.
 
 ## Architecture
 - `server.js` boots the app and initializes the database schema.
@@ -67,7 +68,7 @@ Study groups.
 - [AC-4] A study group belongs to exactly one course and exactly one owner.
 - [AC-5] The application has at least one many-to-many user-to-group membership relationship.
 - [AC-6] Google or another provider-based sign-in and secure account linking are implemented in the full project.
-- [AC-7] The full project provides at least three UI screens and keyboard-visible focus.
+- [AC-7] The full project provides login, study-group, and study-session screens with keyboard-visible focus and responsive navigation.
 - [AC-8] The full project integrates a hosted model and displays a timeout or fallback message for provider failures.
 - [AC-9] The full project exposes at least three project-specific MCP tools through the Exercise 1 server boundary.
 - [AC-10] The full project exposes a REST API and enforces server-side authorization.
@@ -108,7 +109,7 @@ Study groups.
 | AC-4 | `tests/app.test.js` group course and owner foreign keys |
 | AC-5 | `tests/app.test.js` unique many-to-many membership |
 | AC-6 | `tests/google-auth.test.js` verified account linking, user/session preservation, unverified email rejection, collisions, and unauthorized linking |
-| AC-7 | Specification only; additional screens are a future project criterion |
+| AC-7 | `tests/app.test.js` authenticated login, groups, sessions routes, and shared focus/responsive styles |
 | AC-8 | `tests/exercise3.test.js` fake-provider model fallback and timeout behavior |
 | AC-9 | `tests/exercise3.test.js` real spawned-MCP protocol and StudySync tool integration |
 | AC-10 | `tests/app.test.js` API and server-side ownership authorization |
@@ -140,4 +141,4 @@ Study groups.
 - Passed criteria: StudySync has local sign-in, PostgreSQL-backed groups and memberships, protected browser/API flows, owner-authorized group editing/deletion and session scheduling, member access to upcoming sessions, creator authorization, model fallback, and real protocol-level MCP tools.
 - Stage 2 database preparation: migration 003 is covered against fresh and existing Exercise 3 schemas. Stage 3 behavioral tests exercise Google OAuth state/PKCE/nonce validation, verified-email linking, collisions, and PostgreSQL session persistence across app instances.
 - Missed or corrected behavior: Passwords use bcrypt instead of unsalted SHA-256, the MCP specification now lists only implemented tools, MCP bearer-token diagnostics do not expose raw requests, and test database resets are guarded and serialized.
-- Remaining full-project gap: AC-7's additional screen and keyboard-accessibility requirements are not yet fully verified; later UI work and manual accessibility checks remain necessary. Other criteria are mapped to their listed behavioral tests; passing checkers alone is not treated as evidence.
+- Remaining full-project gap: AC-7's three screens and shared interaction styles are implemented and covered by route/markup tests, but keyboard-only use, contrast measurements, screen-reader behavior, and responsive rendering still require manual verification. Other criteria are mapped to their listed behavioral tests; passing checkers alone is not treated as evidence.

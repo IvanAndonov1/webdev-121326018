@@ -350,13 +350,22 @@ test('AC-28 nonexistent resources return 404 through HTTP', async () => {
   }).expect(404);
 });
 
-test('AC-29 browser and AC-31 fake provider model fallback remain usable', async () => {
+test('AC-29 browser state handling and AC-31 fake provider model fallback remain usable', async () => {
   const fs = require('node:fs');
-  const source = await fs.promises.readFile(require('node:path').join(__dirname, '..', 'public', 'groups.js'), 'utf8');
-  assert.match(source, /Loading sessions/i);
-  assert.match(source, /No upcoming sessions/i);
-  assert.match(source, /textContent/i);
-  assert.doesNotMatch(source, /innerHTML/i);
+  const publicDir = require('node:path').join(__dirname, '..', 'public');
+  const groupSource = await fs.promises.readFile(require('node:path').join(publicDir, 'groups.js'), 'utf8');
+  const sessionSource = await fs.promises.readFile(require('node:path').join(publicDir, 'sessions.js'), 'utf8');
+  const sessionPage = await fs.promises.readFile(require('node:path').join(publicDir, 'sessions.html'), 'utf8');
+  assert.match(groupSource, /groupsLoading/);
+  assert.match(groupSource, /groupsEmpty/);
+  assert.match(groupSource, /groupsError/);
+  assert.match(groupSource, /success/);
+  assert.match(sessionSource, /sessionsLoading/);
+  assert.match(sessionPage, /No upcoming sessions/);
+  assert.match(sessionSource, /sessionsError/);
+  assert.match(sessionSource, /Session scheduled\./);
+  assert.match(groupSource, /textContent/);
+  assert.doesNotMatch(groupSource, /innerHTML/);
 
   delete process.env.GEMINI_API_KEY;
   const fallback = await model.generateStudySuggestions({ topic: 'graphs', goal: 'exam' });
@@ -580,12 +589,6 @@ test('AC-6 verified provider sign-in and account linking have behavioral test co
   const fs = require('node:fs');
   const tests = fs.readFileSync(require('node:path').join(__dirname, 'google-auth.test.js'), 'utf8');
   assert.match(tests, /AC-6 verified Google sign-in links to the local account and preserves memberships and sessions/);
-});
-
-test('AC-7 additional full-project screens and keyboard behavior are explicitly pending', () => {
-  const fs = require('node:fs');
-  const spec = fs.readFileSync(require('node:path').join(__dirname, '..', 'SPEC.md'), 'utf8');
-  assert.match(spec, /full project provides at least three UI screens/);
 });
 
 test('AC-8 hosted model fallback integration is implemented', async () => {

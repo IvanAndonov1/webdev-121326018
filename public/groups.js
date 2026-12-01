@@ -1,269 +1,238 @@
 const groupsList = document.querySelector('#groups-list');
+const groupsLoading = document.querySelector('#groups-loading');
+const groupsEmpty = document.querySelector('#groups-empty');
+const groupsError = document.querySelector('#groups-error');
 const groupForm = document.querySelector('#group-form');
-const sessionForm = document.querySelector('#session-form');
-const selectedGroup = document.querySelector('#selected-group');
-const sessionsList = document.querySelector('#sessions-list');
-const sessionStatus = document.querySelector('#session-status');
-const sessionsLoading = document.querySelector('#sessions-loading');
-const sessionsEmpty = document.querySelector('#sessions-empty');
-const sessionsError = document.querySelector('#sessions-error');
+const groupFormTitle = document.querySelector('#group-form-title');
+const groupSubmit = document.querySelector('#group-submit');
+const groupEditCancel = document.querySelector('#group-edit-cancel');
+const groupStatus = document.querySelector('#group-status');
+const courseSelect = document.querySelector('#group-course');
+const suggestionForm = document.querySelector('#suggestion-form');
+const suggestionSubmit = document.querySelector('#suggestion-submit');
+const suggestionsOutput = document.querySelector('#suggestions-output');
 
-function setStatus(element, message, kind = '') {
-  element.textContent = message;
-  element.className = `status ${kind}`.trim();
-}
-
-async function readError(response) {
+async function responseError(response) {
   try {
     const body = await response.json();
-    return body.error || `Request failed (${response.status}).`;
+    return typeof body.error === 'string' ? body.error : `Request failed (${response.status}).`;
   } catch {
     return `Request failed (${response.status}).`;
   }
 }
 
-function renderGroups(groups) {
-  if (!groupsList || !selectedGroup) return;
-  while (groupsList.firstChild) groupsList.removeChild(groupsList.firstChild);
-  while (selectedGroup.firstChild) selectedGroup.removeChild(selectedGroup.firstChild);
+function showStatus(element, message, kind = '') {
+  element.textContent = message;
+  element.className = `status ${kind}`.trim();
+}
 
-  if (!groups.length) {
-    const emptyItem = document.createElement('li');
-    emptyItem.textContent = 'No study groups yet.';
-    groupsList.appendChild(emptyItem);
+function stopEditing() {
+  delete groupForm.dataset.groupId;
+  groupForm.reset();
+  groupFormTitle.textContent = 'Create a study group';
+  groupSubmit.textContent = 'Create group';
+  groupEditCancel.hidden = true;
+  courseSelect.disabled = false;
+  groupStatus.textContent = 'Choose a course and create a group, or join an existing one.';
+  groupStatus.className = 'status';
+}
+
+async function loadCourses() {
+  try {
+    const response = await fetch('/api/courses', { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error(await responseError(response));
+    const courses = await response.json();
+    courseSelect.replaceChildren();
+    const prompt = document.createElement('option');
+    prompt.value = '';
+    prompt.textContent = 'Choose a course';
+    prompt.disabled = true;
+    prompt.selected = true;
+    courseSelect.appendChild(prompt);
+    courses.forEach((course) => {
+      const option = document.createElement('option');
+      option.value = String(course.id);
+      option.textContent = `${course.code} — ${course.title}`;
+      courseSelect.appendChild(option);
+    });
+    groupSubmit.disabled = true;
+    if (!courses.length) showStatus(groupStatus, 'No courses are available yet.', 'error-box');
+  } catch (error) {
+    groupSubmit.disabled = true;
+    showStatus(groupStatus, error.message || 'Courses could not be loaded. Please try again.', 'error-box');
   }
+}
 
+function editGroup(group) {
+  groupForm.dataset.groupId = String(group.id);
+  groupForm.elements.name.value = group.name;
+  groupForm.elements.description.value = group.description || '';
+  courseSelect.value = String(group.course_id);
+  courseSelect.disabled = true;
+  groupFormTitle.textContent = 'Edit study group';
+  groupSubmit.textContent = 'Save group';
+  groupSubmit.disabled = false;
+  groupEditCancel.hidden = false;
+  groupForm.elements.name.focus();
+}
+
+async function removeGroup(group) {
+  try {
+    const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' });
+    if (!response.ok) throw new Error(await responseError(response));
+    showStatus(groupStatus, `${group.name} was deleted.`, 'success');
+    await loadGroups();
+  } catch (error) {
+    showStatus(groupStatus, error.message || 'Unable to delete this group.', 'error-box');
+  }
+}
+
+async function joinGroup(group) {
+  try {
+    const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST' });
+    if (!response.ok) throw new Error(await responseError(response));
+    showStatus(groupStatus, `Joined ${group.name}.`, 'success');
+    await loadGroups();
+  } catch (error) {
+    showStatus(groupStatus, error.message || 'Unable to join this group.', 'error-box');
+  }
+}
+
+function renderGroups(groups) {
+  groupsList.replaceChildren();
+  groupsEmpty.hidden = groups.length !== 0;
   groups.forEach((group) => {
     const item = document.createElement('li');
+    item.className = 'group-card';
+
     const meta = document.createElement('div');
-    meta.className = 'meta';
+    meta.className = 'group-meta';
     const heading = document.createElement('h3');
     heading.textContent = group.name;
-    meta.appendChild(heading);
-
-    if (group.is_owner) {
-      const deleteButton = document.createElement('button');
-      deleteButton.type = 'button';
-      deleteButton.textContent = 'Delete';
-      deleteButton.addEventListener('click', async () => {
-        const response = await fetch(`/api/groups/${group.id}`, { method: 'DELETE' });
-        if (!response.ok) setStatus(sessionStatus, await readError(response), 'error');
-        await loadGroups();
-      });
-      meta.appendChild(deleteButton);
-    } else if (!group.is_member) {
-      const joinButton = document.createElement('button');
-      joinButton.type = 'button';
-      joinButton.textContent = 'Join';
-      joinButton.addEventListener('click', async () => {
-        joinButton.disabled = true;
-        const response = await fetch(`/api/groups/${group.id}/join`, { method: 'POST' });
-        if (response.ok) setStatus(sessionStatus, `Joined ${group.name}.`, 'success');
-        else setStatus(sessionStatus, await readError(response), 'error');
-        await loadGroups();
-      });
-      meta.appendChild(joinButton);
-    }
+    const course = document.createElement('span');
+    course.className = 'muted';
+    course.textContent = `${group.course_code} — ${group.course_title}`;
+    meta.append(heading, course);
 
     const description = document.createElement('p');
     description.textContent = group.description || 'No description provided.';
-    const membership = document.createElement('small');
-    membership.textContent = `${group.member_count || 0}/${group.max_members || 20} members${group.is_member ? ' - Joined' : ''}`;
-    item.appendChild(meta);
-    item.appendChild(description);
-    item.appendChild(membership);
-    groupsList.appendChild(item);
+    const details = document.createElement('p');
+    details.className = 'muted';
+    details.textContent = `${group.member_count || 0}/${group.max_members || 20} members${group.is_member ? ' · Joined' : ''}`;
+    item.append(meta, description, details);
 
-    if (group.is_member) {
-      const option = document.createElement('option');
-      option.value = String(group.id);
-      option.textContent = group.name;
-      selectedGroup.appendChild(option);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    if (group.is_owner) {
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.textContent = `Edit ${group.name}`;
+      editButton.addEventListener('click', () => editGroup(group));
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'secondary-button';
+      deleteButton.textContent = `Delete ${group.name}`;
+      deleteButton.addEventListener('click', () => removeGroup(group));
+      actions.append(editButton, deleteButton);
+    } else if (!group.is_member) {
+      const joinButton = document.createElement('button');
+      joinButton.type = 'button';
+      joinButton.textContent = `Join ${group.name}`;
+      joinButton.addEventListener('click', () => joinGroup(group));
+      actions.appendChild(joinButton);
     }
+    if (actions.childElementCount) item.appendChild(actions);
+    groupsList.appendChild(item);
   });
-
-  if (selectedGroup.options.length > 0) {
-    loadSessions(selectedGroup.value);
-  } else {
-    sessionsLoading.hidden = true;
-    sessionsEmpty.hidden = false;
-    sessionsEmpty.textContent = 'Join a group to view sessions.';
-  }
 }
 
 async function loadGroups() {
+  groupsLoading.hidden = false;
+  groupsEmpty.hidden = true;
+  groupsError.hidden = true;
   try {
     const response = await fetch('/api/groups', { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(await readError(response));
+    if (!response.ok) throw new Error(await responseError(response));
     renderGroups(await response.json());
+    groupsLoading.hidden = true;
   } catch (error) {
-    setStatus(sessionStatus, error.message || 'Unable to load groups. Check the backend connection.', 'error');
+    groupsLoading.hidden = true;
+    groupsError.textContent = error.message || 'Study groups could not be loaded. Please try again.';
+    groupsError.hidden = false;
   }
 }
 
-async function loadSessions(groupId) {
-  if (!groupId) return;
-  sessionsLoading.textContent = 'Loading sessions...';
-  sessionsLoading.hidden = false;
-  sessionsEmpty.hidden = true;
-  sessionsError.hidden = true;
-  sessionsList.replaceChildren();
-
+groupForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const formData = new FormData(groupForm);
+  const groupId = groupForm.dataset.groupId;
+  groupSubmit.disabled = true;
+  showStatus(groupStatus, groupId ? 'Saving group changes…' : 'Creating group…');
   try {
-    const response = await fetch(`/api/groups/${groupId}/sessions`, { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(await readError(response));
-    const sessions = await response.json();
-    sessionsLoading.hidden = true;
-    if (!sessions.length) {
-      sessionsEmpty.textContent = 'No upcoming sessions.';
-      sessionsEmpty.hidden = false;
-      return;
-    }
-    sessions.forEach((session) => {
-      const item = document.createElement('li');
-      const title = document.createElement('strong');
-      title.textContent = session.title;
-      const details = document.createElement('p');
-      details.textContent = `${new Date(session.starts_at).toLocaleString()} - ${new Date(session.ends_at).toLocaleString()}${session.location ? ` · ${session.location}` : ''}`;
-      item.appendChild(title);
-      item.appendChild(details);
-
-      if (session.can_modify) {
-        const actions = document.createElement('div');
-        const reschedule = document.createElement('button');
-        reschedule.type = 'button';
-        reschedule.textContent = 'Reschedule';
-        reschedule.addEventListener('click', () => rescheduleSession(session));
-        const cancel = document.createElement('button');
-        cancel.type = 'button';
-        cancel.textContent = 'Cancel';
-        cancel.addEventListener('click', async () => {
-          const cancelResponse = await fetch(`/api/sessions/${session.id}`, { method: 'DELETE' });
-          if (!cancelResponse.ok) setStatus(sessionStatus, await readError(cancelResponse), 'error');
-          else setStatus(sessionStatus, 'Session cancelled.', 'success');
-          await loadSessions(groupId);
-        });
-        actions.appendChild(reschedule);
-        actions.appendChild(cancel);
-        item.appendChild(actions);
-      }
-      sessionsList.appendChild(item);
-    });
-  } catch (error) {
-    sessionsLoading.hidden = true;
-    sessionsError.hidden = false;
-    sessionsError.textContent = error.message || 'Unable to load sessions. Check the backend connection.';
-  }
-}
-
-async function rescheduleSession(session) {
-  const title = window.prompt('Session topic', session.title);
-  if (title === null) return;
-  const startValue = window.prompt('Start (ISO, UTC or with offset)', session.starts_at);
-  if (startValue === null) return;
-  const endValue = window.prompt('End (ISO, UTC or with offset)', session.ends_at);
-  if (endValue === null) return;
-
-  const response = await fetch(`/api/sessions/${session.id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, startsAt: startValue, endsAt: endValue, location: session.location }),
-  });
-  if (response.ok) setStatus(sessionStatus, 'Session rescheduled.', 'success');
-  else setStatus(sessionStatus, await readError(response), 'error');
-  await loadSessions(selectedGroup.value);
-}
-
-if (selectedGroup) {
-  selectedGroup.addEventListener('change', () => loadSessions(selectedGroup.value));
-}
-
-if (sessionForm) {
-  sessionForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const formData = new FormData(sessionForm);
-    const groupId = String(formData.get('groupId') || '');
-    if (!groupId) {
-      setStatus(sessionStatus, 'Join a group before scheduling.', 'error');
-      return;
-    }
-    const starts = new Date(String(formData.get('startsAt') || ''));
-    const ends = new Date(String(formData.get('endsAt') || ''));
-    if (Number.isNaN(starts.valueOf()) || Number.isNaN(ends.valueOf())) {
-      setStatus(sessionStatus, 'Choose a valid start and end time.', 'error');
-      return;
-    }
-    const startsAt = starts.toISOString();
-    const endsAt = ends.toISOString();
-    const response = await fetch(`/api/groups/${groupId}/sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: String(formData.get('title') || '').trim(),
-        location: String(formData.get('location') || '').trim(),
-        startsAt,
-        endsAt,
-      }),
-    });
-    if (response.ok) {
-      setStatus(sessionStatus, 'Session scheduled.', 'success');
-      sessionForm.reset();
-      await loadSessions(groupId);
-    } else {
-      setStatus(sessionStatus, await readError(response), 'error');
-    }
-  });
-}
-
-if (groupForm) {
-  groupForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const formData = new FormData(groupForm);
-    const response = await fetch('/api/groups', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: String(formData.get('name') || '').trim(),
-        description: String(formData.get('description') || '').trim(),
-      }),
-    });
-    if (!response.ok) setStatus(sessionStatus, await readError(response), 'error');
-    else setStatus(sessionStatus, 'Group created.', 'success');
-    groupForm.reset();
+    const response = await fetch(
+      groupId ? `/api/groups/${encodeURIComponent(groupId)}` : '/api/groups',
+      {
+        method: groupId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          name: String(formData.get('name') || '').trim(),
+          description: String(formData.get('description') || '').trim(),
+          courseId: String(formData.get('courseId') || ''),
+        }),
+      },
+    );
+    if (!response.ok) throw new Error(await responseError(response));
+    const name = String(formData.get('name') || '').trim();
+    stopEditing();
+    showStatus(groupStatus, groupId ? `${name} was updated.` : `${name} was created.`, 'success');
     await loadGroups();
-  });
-}
+  } catch (error) {
+    showStatus(groupStatus, error.message || 'Unable to save the group. Please try again.', 'error-box');
+  } finally {
+    groupSubmit.disabled = !groupForm.dataset.groupId && !courseSelect.value;
+  }
+});
 
-const suggestionForm = document.querySelector('#suggestion-form');
-const suggestionsOutput = document.querySelector('#suggestions-output');
-if (suggestionForm) {
-  suggestionForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const formData = new FormData(suggestionForm);
-    suggestionsOutput.textContent = 'Loading model suggestions...';
-    try {
-      const response = await fetch('/api/model/suggestions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic: String(formData.get('topic') || '').trim(), goal: 'prepare for study session' }),
-      });
-      if (!response.ok) throw new Error(await readError(response));
-      const result = await response.json();
-      suggestionsOutput.replaceChildren();
-      const heading = document.createElement('strong');
-      heading.textContent = result.fallback ? 'Fallback suggestions:' : 'AI suggestions (may need review):';
-      suggestionsOutput.appendChild(heading);
-      const list = document.createElement('ul');
-      result.suggestions.forEach((suggestion) => {
-        const item = document.createElement('li');
-        item.textContent = suggestion;
-        list.appendChild(item);
-      });
-      suggestionsOutput.appendChild(list);
-    } catch (error) {
-      suggestionsOutput.textContent = error.message || 'Suggestions are unavailable. Manual scheduling remains available.';
-    }
-  });
-}
+groupEditCancel.addEventListener('click', stopEditing);
 
+courseSelect.addEventListener('change', () => {
+  if (!groupForm.dataset.groupId) groupSubmit.disabled = !courseSelect.value;
+});
+
+suggestionForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const formData = new FormData(suggestionForm);
+  suggestionSubmit.disabled = true;
+  suggestionsOutput.textContent = 'Loading model suggestions…';
+  try {
+    const response = await fetch('/api/model/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        topic: String(formData.get('topic') || '').trim(),
+        goal: 'prepare for study session',
+      }),
+    });
+    if (!response.ok) throw new Error(await responseError(response));
+    const result = await response.json();
+    suggestionsOutput.replaceChildren();
+    const heading = document.createElement('strong');
+    heading.textContent = result.fallback
+      ? 'Fallback study suggestions:'
+      : 'AI suggestions — review these before using them:';
+    const list = document.createElement('ul');
+    result.suggestions.forEach((suggestion) => {
+      const item = document.createElement('li');
+      item.textContent = suggestion;
+      list.appendChild(item);
+    });
+    suggestionsOutput.append(heading, list);
+  } catch (error) {
+    suggestionsOutput.textContent = error.message || 'Suggestions are unavailable. Manual planning still works.';
+  } finally {
+    suggestionSubmit.disabled = false;
+  }
+});
+
+loadCourses();
 loadGroups();

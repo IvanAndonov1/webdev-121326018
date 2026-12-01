@@ -3,32 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>StudySync Login</title>
-    <style>
-      body { font-family: sans-serif; margin: 2rem; background: #f6f8fc; color: #1f2937; }
-      .card { max-width: 360px; margin: 3rem auto; background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 8px 20px rgba(15,23,42,.08); }
-      label { display: block; margin-bottom: .4rem; font-weight: 600; }
-      input { width: 100%; box-sizing: border-box; padding: .75rem; margin-bottom: 1rem; border: 1px solid #d1d5db; border-radius: 8px; }
-      button { width: 100%; padding: .75rem; background: #2563eb; color: white; border: none; border-radius: 8px; cursor: pointer; }
-      .google-link { display: block; margin-top: 1rem; padding: .75rem; border: 1px solid #2563eb; border-radius: 8px; color: #1d4ed8; text-align: center; text-decoration: none; }
-      button:focus-visible, input:focus-visible, .google-link:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
-      .hint { margin-top: 1rem; color: #475569;}
-    </style>
+    <title>StudySync | Sign in</title>
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main class="card">
-      <h1>StudySync</h1>
-      <form action="/login" method="post">
+    <main class="auth-shell">
+      <section class="auth-card">
+        <h1>StudySync</h1>
+        <p class="subtitle">Sign in to find your study groups and sessions.</p>
+        <form id="login-form" action="/login" method="post">
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" value="demo@studysync.local" required />
+        <input id="email" name="email" type="email" autocomplete="username" required />
 
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" value="demo123" required />
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
 
         <button type="submit">Sign in</button>
-      </form>
-      <a class="google-link" href="/auth/google">Continue with Google</a>
-      <p class="hint">A verified Google email that matches an existing StudySync account links to that account. Use the demo account to explore the groups view.</p>
+        <p id="login-status" class="status" role="status" aria-live="polite">
+          Ready to sign in. Enter your email and password to continue.
+        </p>
+        </form>
+        <a class="button" href="/auth/google">Continue with Google</a>
+        <p class="muted">A verified Google email matching an existing StudySync account links to that account. Use the demo account to explore the groups view.</p>
+      </section>
     </main>
+    <script src="/login.js" defer></script>
   </body>
 </html>

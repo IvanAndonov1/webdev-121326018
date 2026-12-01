@@ -11,6 +11,7 @@ This file records AI agent usage during the Web Development course.
 | 2026-11-24 | Copilot SDK in VS Code | — | — | Exercise 3 implementation, PostgreSQL migration, services, API, UI, model, MCP, tests, checkers, and logs | — |
 | 2026-11-24 | Copilot SDK in VS Code | — | — | Exercise 3 CI isolation, MCP security, real protocol integration tests, specification, and documentation corrections | — |
 | 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 Stage 3 Google OAuth linking and PostgreSQL production sessions | — |
+| 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 Stage 4 course selection, session screen, shared UI states, and accessibility preparation | — |
 
 ## Session Notes
 
@@ -23,6 +24,8 @@ The recorded token counts come from Gemini CLI's usage statistics. They do not r
 The 2026-11-17 Copilot SDK session was used to audit the repository, confirm the missing project state, and complete the Exercise 2 remediation described in the review notes.
 
 The 2026-12-01 Copilot SDK session used injected Google OAuth fakes and an isolated local PostgreSQL database. No real OAuth credentials or provider requests were used.
+
+The 2026-12-01 Stage 4 session added a protected study-session screen and course selection. Automated tests and course checkers passed; viewport rendering and manual accessibility checks were not performed.
 
 ## Pricing Reference
 

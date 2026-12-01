@@ -1,28 +1,42 @@
-const form = document.getElementById('login-form');
-const message = document.getElementById('message');
+const form = document.querySelector('#login-form');
+const message = document.querySelector('#login-status');
+const submitButton = form.querySelector('button[type="submit"]');
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  message.textContent = '';
-
   const formData = new FormData(form);
-  const payload = {
-    email: formData.get('email'),
-    password: formData.get('password'),
-  };
+  submitButton.disabled = true;
+  message.className = 'status';
+  message.textContent = 'Signing in…';
 
-  const response = await fetch('/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        email: String(formData.get('email') || ''),
+        password: String(formData.get('password') || ''),
+        next: new URLSearchParams(window.location.search).get('next'),
+      }),
+    });
 
-  const result = await response.json();
+    if (!response.ok) {
+      let errorMessage = 'Sign-in failed. Check your details and try again.';
+      try {
+        const result = await response.json();
+        if (typeof result.error === 'string') errorMessage = result.error;
+      } catch {
+        errorMessage = 'Sign-in is unavailable. Please try again.';
+      }
+      throw new Error(errorMessage);
+    }
 
-  if (!response.ok) {
-    message.textContent = result.error || 'Unable to sign in.';
-    return;
+    message.className = 'status success';
+    message.textContent = 'Signed in. Opening your study groups…';
+    window.location.assign(response.url);
+  } catch (error) {
+    message.className = 'status error-box';
+    message.textContent = error.message || 'Sign-in is unavailable. Please try again.';
+    submitButton.disabled = false;
   }
-
-  window.location.href = '/study-groups';
 });

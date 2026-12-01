@@ -303,7 +303,19 @@ function createApp({
     res.sendFile(path.join(publicDir, 'groups.html'));
   });
 
+  app.get(['/study-sessions', '/sessions.html'], requireAuth, (req, res) => {
+    res.sendFile(path.join(publicDir, 'sessions.html'));
+  });
+
   app.use(express.static(publicDir));
+
+  app.get('/api/courses', requireApiAuth, async (req, res) => {
+    try {
+      return res.json(await db.getCourses());
+    } catch {
+      return res.status(500).json({ error: 'Unable to load courses.' });
+    }
+  });
 
   app.get('/api/groups', requireApiAuth, async (req, res) => {
     try {

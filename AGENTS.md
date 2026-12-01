@@ -15,6 +15,7 @@ StudySync is a small study-group application for students who need a safe place 
 ## Conventions
 - This repository keeps the Exercise 1 MCP server in `mcp-server/` and the web app at the repository root.
 - Route handlers live in `src/app.js`; the database helpers live in `src/db.js`; the browser logic for the groups page is in `public/groups.js`.
+- The sessions screen uses `public/sessions.html` and `public/sessions.js`; shared UI tokens and responsive styles are in `public/styles.css`.
 - Errors are returned as HTTP status codes and JSON error messages for authenticated API calls. The browser uses redirects for protected pages and a JSON error body for API requests.
 - Database schemas and deterministic seed data are kept in `db/schema.sql` and `src/db.js`.
 - New PostgreSQL changes require a numbered file in `db/migrations/`; migrations are tracked by `schema_migrations` and startup applies each file once.
@@ -27,6 +28,7 @@ The current code does not yet have a full service-layer architecture. The actual
 - Browser script → authenticated API route → service layer → data access helper → PostgreSQL
 - MCP tool → authenticated token mapping → service layer → data access helper → PostgreSQL
 - Google OAuth route → state/PKCE verification → `src/services/google-auth.js` → data access helper → PostgreSQL
+- Browser course selector → authenticated `/api/courses` route → data access helper → PostgreSQL
 
 This repository keeps the course MCP server separate from the Express app. Its Exercise 1 lecture tools remain unchanged, and Exercise 3 project tools reuse the shared StudySync service and data-access layers.
 Production browser sessions use the PostgreSQL `session` table through `connect-pg-simple`; development and tests use the in-memory session store.

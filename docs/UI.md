@@ -64,3 +64,11 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 
 <!-- Screenshots of at least the four states of one screen, and of the model feature
      thinking and failing. A link to them is enough; they do not have to be in the repo. -->
+
+## Current implementation notes
+
+- The login, study-groups, and study-sessions pages share the tokens in `public/styles.css`.
+- Automated tests check protected screen routes, the shared focus rule, the responsive breakpoint, and the presence of the four UI states. They do not prove the rendered layout or accessibility.
+- Viewport rendering at 380, 768, and 1280 pixels; keyboard-only navigation; contrast measurements; touch-target measurements; screen-reader behavior; and screenshots remain unverified. Do not tick those boxes until you perform those checks.
+- Dark mode decision: keep the current light theme for this coursework scope. A second theme would add UI states and contrast combinations without improving the required study-group flow; the current palette prioritizes readable text and visible focus.
+- The model input currently consists of the user-entered topic and the fixed goal `prepare for study session`. No email, password, group membership, session details, or other account data is intentionally sent as part of that request. Confirm this against the model service before deployment.

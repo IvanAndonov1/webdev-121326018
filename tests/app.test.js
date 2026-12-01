@@ -73,6 +73,77 @@ test('AC-11 the database change is visible in a later authenticated group list r
   assert.ok(list.body.some((group) => group.id === created.body.id && group.name === 'Night Review'));
 });
 
+test('AC-7 authenticated login, groups, and sessions screens are available with shared keyboard styles', async () => {
+  const login = await request(app).get('/login').expect(200);
+  assert.match(login.text, /<html lang="en">/);
+  assert.match(login.text, /id="login-status"/);
+  assert.match(login.text, /\/styles\.css/);
+  assert.match(login.text, /\/login\.js/);
+
+  await request(app).get('/study-groups').expect(302).expect('Location', /\/login/);
+  await request(app).get('/study-sessions').expect(302).expect('Location', /\/login/);
+  await request(app).get('/sessions.html').expect(302).expect('Location', /\/login/);
+
+  const agent = request.agent(app);
+  await createSessionCookie(agent);
+  const groups = await agent.get('/study-groups').expect(200);
+  const sessions = await agent.get('/study-sessions').expect(200);
+  assert.match(groups.text, /Browse study groups/);
+  assert.match(groups.text, /group-course/);
+  assert.match(sessions.text, /Upcoming sessions/);
+  assert.match(sessions.text, /session-form/);
+
+  const styles = await request(app).get('/styles.css').expect(200);
+  assert.match(styles.text, /--space-4/);
+  assert.match(styles.text, /:focus-visible/);
+  assert.match(styles.text, /@media \(max-width: 640px\)/);
+});
+
+test('course catalog is authenticated and group creation preserves the selected course', async () => {
+  await request(app).get('/api/courses').expect(401);
+
+  const agent = request.agent(app);
+  await createSessionCookie(agent);
+  const catalog = await agent.get('/api/courses').expect(200);
+  assert.ok(catalog.body.length >= 3);
+  const course = catalog.body.find((item) => item.code === 'MATH201');
+  assert.ok(course);
+
+  const created = await agent
+    .post('/api/groups')
+    .send({ name: 'Course Selection Group', description: 'Selected course test', courseId: course.id })
+    .expect(201);
+  assert.equal(Number(created.body.course_id), Number(course.id));
+
+  const stored = await db.pool.query(
+    `SELECT c.code
+     FROM study_groups g
+     JOIN courses c ON c.id = g.course_id
+     WHERE g.id = $1`,
+    [created.body.id],
+  );
+  assert.equal(stored.rows[0].code, 'MATH201');
+  const listed = await agent.get('/api/groups').expect(200);
+  const listedGroup = listed.body.find((group) => group.id === created.body.id);
+  assert.equal(Number(listedGroup.course_id), Number(course.id));
+});
+
+test('course catalog failures return a safe API error without leaking database details', async () => {
+  const originalGetCourses = db.getCourses;
+  db.getCourses = async () => {
+    throw new Error('test database failure with sensitive connection details');
+  };
+  try {
+    const agent = request.agent(app);
+    await createSessionCookie(agent);
+    const response = await agent.get('/api/courses').expect(500);
+    assert.deepEqual(response.body, { error: 'Unable to load courses.' });
+    assert.doesNotMatch(JSON.stringify(response.body), /sensitive connection details/);
+  } finally {
+    db.getCourses = originalGetCourses;
+  }
+});
+
 test('AC-13 the owner can remove a database row and it disappears from the list', async (t) => {
   t.after(async () => {
     await resetDatabase();

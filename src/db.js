@@ -223,7 +223,7 @@ async function createGoogleUser({ email, name, googleSub }) {
 
 async function getGroups(userId) {
   const result = await pool.query(
-    `SELECT g.id, g.name, g.description, g.created_at,
+    `SELECT g.id, g.name, g.description, g.created_at, g.course_id,
             g.owner_id, u.name AS owner_name,
             c.code AS course_code, c.title AS course_title,
             g.max_members,
@@ -237,6 +237,13 @@ async function getGroups(userId) {
      JOIN courses c ON c.id = g.course_id
      ORDER BY g.created_at DESC, g.id DESC`,
     [userId],
+  );
+  return result.rows;
+}
+
+async function getCourses() {
+  const result = await pool.query(
+    'SELECT id, code, title FROM courses ORDER BY code, id',
   );
   return result.rows;
 }
@@ -452,6 +459,7 @@ module.exports = {
   getUsersByNormalizedEmail,
   attachGoogleSubject,
   createGoogleUser,
+  getCourses,
   getGroups,
   createGroup,
   deleteGroup,

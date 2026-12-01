@@ -1,15 +1,23 @@
 :root {
-  --bg: #f4f7fb;
+  --bg: #f8fafc;
   --card: #ffffff;
-  --surface: #edf3ff;
-  --border: #d9e2f2;
-  --text: #1d2433;
-  --muted: #58657d;
-  --primary: #2b5df5;
-  --primary-dark: #183ab8;
-  --danger: #b42318;
-  --success: #126d4f;
-  --shadow: 0 10px 30px rgba(29, 36, 51, 0.08);
+  --surface: #eff6ff;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --primary: #1d4ed8;
+  --primary-dark: #1e40af;
+  --danger: #b91c1c;
+  --success: #166534;
+  --shadow: 0 10px 30px rgb(15 23 42 / 8%);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --font-body: Arial, sans-serif;
+  --radius-card: 0.75rem;
 }
 
 * {
@@ -19,16 +27,17 @@
 html, body {
   margin: 0;
   min-height: 100%;
-  font-family: Arial, sans-serif;
+  font-family: var(--font-body);
   background: var(--bg);
   color: var(--text);
+  line-height: 1.5;
 }
 
 body {
   min-height: 100vh;
 }
 
-button, input {
+button, input, textarea, select {
   font: inherit;
 }
 
@@ -42,12 +51,21 @@ button, input {
 
 .auth-card,
 .card {
-  width: min(100%, 560px);
+  width: min(100%, 56rem);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow);
-  padding: 24px;
+  padding: var(--space-4);
+}
+
+.auth-card {
+  width: min(100%, 28rem);
+}
+
+.card + .card,
+form.card {
+  margin-bottom: var(--space-4);
 }
 
 .eyebrow {
@@ -71,68 +89,101 @@ h1 {
 
 label {
   display: block;
-  margin: 16px 0 8px;
-  font-weight: 600;
-}
-
-input {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #fff;
-}
-
-button {
-  cursor: pointer;
-  border: none;
-  border-radius: 10px;
-  transition: background 0.2s ease;
-}
-
-button:focus-visible,
-input:focus-visible {
-  outline: 3px solid rgba(43, 93, 245, 0.3);
-  outline-offset: 2px;
-}
-
-button[type='submit'],
-.secondary-button {
-  width: 100%;
-  margin-top: 18px;
-  background: var(--primary);
-  color: white;
-  padding: 12px 16px;
+  margin: var(--space-3) 0 var(--space-2);
   font-weight: 700;
 }
 
-button[type='submit']:hover,
-.secondary-button:hover {
+input, textarea, select {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--text);
+}
+
+button {
+  min-height: 44px;
+  cursor: pointer;
+  border: none;
+  border-radius: 0.5rem;
+  padding: var(--space-2) var(--space-4);
+  background: var(--primary);
+  color: white;
+  transition: background 0.2s ease;
+}
+
+button:hover {
   background: var(--primary-dark);
 }
 
-.message {
-  min-height: 24px;
-  margin-top: 16px;
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+
+button[type='submit'],
+.button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--primary);
+  color: white;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+button[type='submit']:hover,
+.button:hover {
+  background: var(--primary-dark);
+}
+
+.secondary-button {
+  background: #334155;
+  color: white;
+  padding: var(--space-2) var(--space-4);
+}
+
+button[type='submit'].secondary-button {
+  background: #334155;
+}
+
+button.secondary-button:hover {
+  background: #1e293b;
+}
+
+.message,
+.status {
+  min-height: 1.5rem;
+  margin: var(--space-3) 0;
+}
+
+.message,
+.error-box {
   color: var(--danger);
 }
 
 .demo-box {
-  margin-top: 20px;
-  padding: 12px 16px;
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--border);
 }
 
 .topbar {
-  max-width: 1000px;
+  max-width: 56rem;
   margin: 0 auto;
-  padding: 28px 20px 0;
+  padding: var(--space-6) var(--space-4) 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .topbar h1 {
@@ -145,7 +196,7 @@ button[type='submit']:hover,
 }
 
 .page-shell .card {
-  width: min(100%, 1000px);
+  width: min(100%, 56rem);
 }
 
 .status {
@@ -155,14 +206,14 @@ button[type='submit']:hover,
 
 .group-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
 }
 
 .group-card {
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 18px;
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
   background: #f8faff;
 }
 
@@ -177,9 +228,9 @@ button[type='submit']:hover,
 }
 
 .empty-state {
-  padding: 18px;
+  padding: var(--space-4);
   border: 1px dashed var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--muted);
 }
@@ -188,12 +239,74 @@ button[type='submit']:hover,
   color: var(--danger);
 }
 
+.success {
+  color: var(--success);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+}
+
+.actions,
+.group-meta,
+.page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.page-nav {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.page-nav a,
+.actions > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.list-reset {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-card {
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.info-panel {
+  padding: var(--space-3);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+[hidden] {
+  display: none !important;
+}
+
 @media (max-width: 640px) {
   .topbar {
     display: block;
   }
 
-  .secondary-button {
-    margin-top: 12px;
+  .group-meta,
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
