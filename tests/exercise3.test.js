@@ -173,7 +173,7 @@ test('AC-18 destructive test resets are restricted to a dedicated test database'
   }
 });
 
-test('AC-22 AC-23 scheduling overlap and boundary intervals are enforced', async () => {
+test('AC-22 AC-23 group owners can schedule sessions with overlap protection', async () => {
   const demo = await db.getUserByEmail('demo@studysync.local');
   const group = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Algorithms Lab'");
   const groupId = group.rows[0].id;
@@ -216,6 +216,80 @@ test('AC-22 AC-23 scheduling overlap and boundary intervals are enforced', async
     [groupId],
   );
   assert.equal(count.rows[0].count, 2);
+});
+
+test('AC-22 group owners schedule; members cannot schedule but can view upcoming sessions', async () => {
+  const owner = await db.getUserByEmail('demo@studysync.local');
+  const member = await db.getUserByEmail('mentor@studysync.local');
+  const groupResult = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Algorithms Lab'");
+  const groupId = groupResult.rows[0].id;
+
+  await db.pool.query('DELETE FROM group_memberships WHERE user_id = $1 AND group_id = $2', [owner.id, groupId]);
+  await db.joinGroup(member.id, groupId);
+
+  const start = new Date(Date.now() + 86400000).toISOString();
+  const end = new Date(Date.parse(start) + 3600000).toISOString();
+  const memberAgent = request.agent(app);
+  await login(memberAgent, 'mentor@studysync.local', 'mentor123');
+  await memberAgent
+    .post(`/api/groups/${groupId}/sessions`)
+    .send({ title: 'Member attempt', startsAt: start, endsAt: end })
+    .expect(403);
+  await assert.rejects(
+    () => sessions.scheduleSession(member.id, groupId, {
+      title: 'Member service attempt',
+      startsAt: start,
+      endsAt: end,
+    }),
+    (error) => error.name === 'ForbiddenError',
+  );
+
+  const ownerAgent = request.agent(app);
+  await login(ownerAgent, 'demo@studysync.local', 'demo123');
+  const created = await ownerAgent
+    .post(`/api/groups/${groupId}/sessions`)
+    .send({ title: 'Owner session', startsAt: start, endsAt: end })
+    .expect(201);
+  const visible = await memberAgent.get(`/api/groups/${groupId}/sessions`).expect(200);
+  assert.ok(visible.body.some((session) => session.id === created.body.id));
+});
+
+test('AC-13 and AC-32 group service enforces owner-only deletion and editing', async () => {
+  const owner = await db.getUserByEmail('demo@studysync.local');
+  const other = await db.getUserByEmail('mentor@studysync.local');
+  const course = await db.pool.query("SELECT id FROM courses WHERE code = 'CS101'");
+  const created = await db.createGroup({
+    name: 'Service Authorization Group',
+    description: 'Original',
+    ownerId: owner.id,
+    courseId: course.rows[0].id,
+  });
+
+  await assert.rejects(
+    () => groups.updateGroup(other.id, created.id, { name: 'Unauthorized' }),
+    (error) => error.name === 'ForbiddenError',
+  );
+  await assert.rejects(
+    () => groups.deleteGroup(other.id, created.id),
+    (error) => error.name === 'ForbiddenError',
+  );
+  const unchanged = await db.getGroupById(created.id);
+  assert.equal(unchanged.name, 'Service Authorization Group');
+  assert.equal(unchanged.description, 'Original');
+
+  const updated = await groups.updateGroup(owner.id, created.id, {
+    name: 'Owner Edited Group',
+    description: 'Owner-edited description',
+    ownerId: other.id,
+    courseId: 999999,
+  });
+  assert.equal(updated.name, 'Owner Edited Group');
+  assert.equal(updated.description, 'Owner-edited description');
+  assert.equal(Number(updated.owner_id), Number(owner.id));
+  assert.equal(Number(updated.course_id), Number(course.rows[0].id));
+
+  await groups.deleteGroup(owner.id, created.id);
+  assert.equal(await db.getGroupById(created.id), null);
 });
 
 test('AC-24 invalid intervals return 422 and AC-27 unauthenticated session requests return 401', async () => {
@@ -327,6 +401,8 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
   const mentor = await db.getUserByEmail('mentor@studysync.local');
   const groupResult = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Exam Revision'");
   const groupId = groupResult.rows[0].id;
+  const ownedGroupResult = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Algorithms Lab'");
+  const ownedGroupId = ownedGroupResult.rows[0].id;
   const token = 'mcp-test-token-not-sensitive';
 
   await withMcpServer(token, demo.id, async (mcp) => {
@@ -345,6 +421,10 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
     assert.deepEqual(
       toolNames,
       ['find_lecture', 'count_lectures', 'list_groups', 'join_group', 'list_sessions', 'schedule_session'],
+    );
+    assert.match(
+      listed.result.tools.find((tool) => tool.name === 'schedule_session').description,
+      /owns the group/i,
     );
 
     for (const argumentsValue of [
@@ -406,9 +486,26 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
     });
     assert.equal(duplicate.result.isError, true);
 
-    const allGroups = await mcp.call({
+    const memberSchedule = await mcp.call({
       jsonrpc: '2.0',
       id: 8,
+      method: 'tools/call',
+      params: {
+        name: 'schedule_session',
+        arguments: {
+          token,
+          groupId,
+          title: 'Member MCP attempt',
+          startsAt: new Date(Date.now() + 172800000).toISOString(),
+          endsAt: new Date(Date.now() + 176400000).toISOString(),
+        },
+      },
+    });
+    assert.equal(memberSchedule.result.isError, true);
+
+    const allGroups = await mcp.call({
+      jsonrpc: '2.0',
+      id: 9,
       method: 'tools/call',
       params: { name: 'list_groups', arguments: { token } },
     });
@@ -416,15 +513,22 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
     const groups = JSON.parse(allGroups.result.content[0].text);
     assert.ok(groups.some((group) => group.id === groupId));
 
+    const memberViewStart = new Date(Date.now() + 172800000).toISOString();
+    await sessions.scheduleSession(mentor.id, groupId, {
+      title: 'Owner session visible to member',
+      startsAt: memberViewStart,
+      endsAt: new Date(Date.parse(memberViewStart) + 3600000).toISOString(),
+    });
+
     const start = new Date(Date.now() + 172800000).toISOString();
     const end = new Date(Date.parse(start) + 3600000).toISOString();
     const scheduled = await mcp.call({
       jsonrpc: '2.0',
-      id: 9,
+      id: 10,
       method: 'tools/call',
       params: {
         name: 'schedule_session',
-        arguments: { token, groupId, title: 'MCP protocol session', startsAt: start, endsAt: end },
+        arguments: { token, groupId: ownedGroupId, title: 'MCP protocol session', startsAt: start, endsAt: end },
       },
     });
     assert.equal(scheduled.result.isError, false);
@@ -432,13 +536,13 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
 
     const overlap = await mcp.call({
       jsonrpc: '2.0',
-      id: 10,
+      id: 11,
       method: 'tools/call',
       params: {
         name: 'schedule_session',
         arguments: {
           token,
-          groupId,
+          groupId: ownedGroupId,
           title: 'MCP overlap',
           startsAt: new Date(Date.parse(start) + 1800000).toISOString(),
           endsAt: new Date(Date.parse(end) + 1800000).toISOString(),
@@ -448,15 +552,24 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
     assert.equal(overlap.result.isError, true);
     assert.doesNotMatch(overlap.result.content[0].text, new RegExp(token));
 
-    const sessions = await mcp.call({
+    const memberSessionList = await mcp.call({
       jsonrpc: '2.0',
-      id: 11,
+      id: 12,
       method: 'tools/call',
       params: { name: 'list_sessions', arguments: { token, groupId } },
     });
-    assert.equal(sessions.result.isError, false);
-    const listedSessions = JSON.parse(sessions.result.content[0].text);
-    assert.ok(listedSessions.some((session) => session.id === createdSession.id));
+    assert.equal(memberSessionList.result.isError, false);
+    const listedSessions = JSON.parse(memberSessionList.result.content[0].text);
+    assert.ok(listedSessions.some((session) => session.title === 'Owner session visible to member'));
+    const ownerSessions = await mcp.call({
+      jsonrpc: '2.0',
+      id: 13,
+      method: 'tools/call',
+      params: { name: 'list_sessions', arguments: { token, groupId: ownedGroupId } },
+    });
+    assert.equal(ownerSessions.result.isError, false);
+    const listedOwnerSessions = JSON.parse(ownerSessions.result.content[0].text);
+    assert.ok(listedOwnerSessions.some((session) => session.id === createdSession.id));
 
     assert.doesNotMatch(mcp.getStderr(), new RegExp(token));
     assert.doesNotMatch(mcp.getStdout(), new RegExp(token));
@@ -627,6 +740,9 @@ test('coverage: direct service and route error translations are exercised', asyn
   const originalGetUserGroups = db.getUserGroups;
   const originalIsGroupMember = db.isGroupMember;
   const originalGetGroupById = db.getGroupById;
+  const originalGetUpcomingSessions = db.getUpcomingSessions;
+  const originalDeleteGroup = db.deleteGroup;
+  const originalUpdateGroup = db.updateGroup;
   const originalCreateSession = db.createSession;
   const originalGetSessionById = db.getSessionById;
   const originalUpdateSession = db.updateSession;
@@ -650,24 +766,24 @@ test('coverage: direct service and route error translations are exercised', asyn
 
     db.getGroupById = async () => null;
     await assert.rejects(() => sessions.getUpcomingSessions(1, 999), /not found/i);
-    db.getGroupById = async () => ({ id: 1 });
+    db.getGroupById = async () => ({ id: 1, owner_id: 2 });
     db.isGroupMember = async () => ({ status: 'ok', isMember: false });
     await assert.rejects(() => sessions.getUpcomingSessions(1, 1), /only group members/i);
 
-    db.isGroupMember = async () => ({ status: 'not-found', isMember: false });
+    db.getGroupById = async () => null;
     await assert.rejects(() => sessions.scheduleSession(1, 999, {
       title: 'Missing',
       startsAt: '2027-01-01T10:00:00Z',
       endsAt: '2027-01-01T11:00:00Z',
     }), /not found/i);
-    db.isGroupMember = async () => ({ status: 'ok', isMember: false });
+    db.getGroupById = async () => ({ id: 1, owner_id: 2 });
     await assert.rejects(() => sessions.scheduleSession(1, 1, {
       title: 'Forbidden',
       startsAt: '2027-01-01T10:00:00Z',
       endsAt: '2027-01-01T11:00:00Z',
-    }), /only group members/i);
+    }), /only the group owner/i);
 
-    db.isGroupMember = async () => ({ status: 'ok', isMember: true });
+    db.getGroupById = async () => ({ id: 1, owner_id: 1 });
     db.createSession = async () => { throw Object.assign(new Error('conflict'), { code: '23P01' }); };
     await assert.rejects(() => sessions.scheduleSession(1, 1, {
       title: 'Conflict',
@@ -680,6 +796,85 @@ test('coverage: direct service and route error translations are exercised', asyn
       startsAt: '2027-01-01T10:00:00Z',
       endsAt: '2027-01-01T11:00:00Z',
     }), /database unavailable/i);
+
+    db.getGroupById = async () => ({ id: 1, owner_id: 1 });
+    db.getUpcomingSessions = async () => [{ id: 1 }];
+    assert.deepEqual(await sessions.getUpcomingSessions(1, 1), [{ id: 1 }]);
+
+    db.getGroupById = async () => ({ id: 1, owner_id: 1 });
+    db.deleteGroup = async () => true;
+    await groups.deleteGroup(1, 1);
+    db.getGroupById = async () => null;
+    await assert.rejects(() => groups.deleteGroup(1, 1), /not found/i);
+    db.getGroupById = async () => ({ id: 1, owner_id: 2 });
+    await assert.rejects(() => groups.deleteGroup(1, 1), /only the group owner can delete/i);
+    db.getGroupById = async () => ({ id: 1, owner_id: 1 });
+    db.deleteGroup = async () => false;
+    let deleteLookups = 0;
+    db.getGroupById = async () => {
+      deleteLookups += 1;
+      return deleteLookups === 1 ? { id: 1, owner_id: 1 } : null;
+    };
+    await assert.rejects(() => groups.deleteGroup(1, 1), /not found/i);
+    deleteLookups = 0;
+    db.getGroupById = async () => {
+      deleteLookups += 1;
+      return deleteLookups === 1 ? { id: 1, owner_id: 1 } : { id: 1, owner_id: 2 };
+    };
+    await assert.rejects(() => groups.deleteGroup(1, 1), /only the group owner can delete/i);
+    deleteLookups = 0;
+    db.getGroupById = async () => ({ id: 1, owner_id: 1 });
+    await assert.rejects(() => groups.deleteGroup(1, 1), /changed before it could be deleted/i);
+
+    db.getGroupById = async () => null;
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Updated' }), /not found/i);
+    db.getGroupById = async () => ({ id: 1, owner_id: 2, name: 'Old', description: '' });
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Unauthorized' }), /only the group owner can edit/i);
+    db.getGroupById = async () => ({ id: 1, owner_id: 1, name: 'Old', description: '' });
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: '' }), /name is required/i);
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: '  ' }), /name is required/i);
+    db.updateGroup = async () => ({ id: 1, name: 'Updated', description: 'Updated' });
+    assert.deepEqual(await groups.updateGroup(1, 1, { name: 'Updated', description: 'Updated' }), {
+      id: 1,
+      name: 'Updated',
+      description: 'Updated',
+    });
+    assert.deepEqual(await groups.updateGroup(1, 1, {}), {
+      id: 1,
+      name: 'Updated',
+      description: 'Updated',
+    });
+    assert.deepEqual(await groups.updateGroup(1, 1, null), {
+      id: 1,
+      name: 'Updated',
+      description: 'Updated',
+    });
+    assert.deepEqual(await groups.updateGroup(1, 1, { description: '' }), {
+      id: 1,
+      name: 'Updated',
+      description: 'Updated',
+    });
+    db.updateGroup = async () => { throw Object.assign(new Error('duplicate'), { code: '23505' }); };
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Taken' }), /already exists/i);
+    db.updateGroup = async () => { throw new Error('update unavailable'); };
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Failed' }), /update unavailable/i);
+    db.updateGroup = async () => null;
+    let updateLookups = 0;
+    db.getGroupById = async () => {
+      updateLookups += 1;
+      return updateLookups === 1 ? { id: 1, owner_id: 1, name: 'Old', description: '' } : null;
+    };
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Updated' }), /not found/i);
+    updateLookups = 0;
+    db.getGroupById = async () => {
+      updateLookups += 1;
+      return updateLookups === 1
+        ? { id: 1, owner_id: 1, name: 'Old', description: '' }
+        : { id: 1, owner_id: 2, name: 'Old', description: '' };
+    };
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Updated' }), /only the group owner can edit/i);
+    db.getGroupById = async () => ({ id: 1, owner_id: 1, name: 'Old', description: '' });
+    await assert.rejects(() => groups.updateGroup(1, 1, { name: 'Updated' }), /changed before it could be updated/i);
 
     db.getSessionById = async () => null;
     await assert.rejects(() => sessions.rescheduleSession(1, 999, {
@@ -783,6 +978,9 @@ test('coverage: direct service and route error translations are exercised', asyn
     db.getUserGroups = originalGetUserGroups;
     db.isGroupMember = originalIsGroupMember;
     db.getGroupById = originalGetGroupById;
+    db.getUpcomingSessions = originalGetUpcomingSessions;
+    db.deleteGroup = originalDeleteGroup;
+    db.updateGroup = originalUpdateGroup;
     db.createSession = originalCreateSession;
     db.getSessionById = originalGetSessionById;
     db.updateSession = originalUpdateSession;

@@ -20,12 +20,12 @@ async function verifyPassword(password, hash) {
   return bcrypt.compare(String(password), hash);
 }
 
-async function initializeDatabase() {
+async function initializeDatabase(targetPool = pool) {
   const schemaPath = path.join(__dirname, '..', 'db', 'schema.sql');
   const schema = fs.readFileSync(schemaPath, 'utf8');
-  await pool.query(schema);
+  await targetPool.query(schema);
 
-  await pool.query(`
+  await targetPool.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       name VARCHAR(255) PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -38,13 +38,13 @@ async function initializeDatabase() {
     .sort();
 
   for (const name of migrationFiles) {
-    const applied = await pool.query(
+    const applied = await targetPool.query(
       'SELECT 1 FROM schema_migrations WHERE name = $1',
       [name],
     );
     if (applied.rowCount > 0) continue;
 
-    const client = await pool.connect();
+    const client = await targetPool.connect();
     try {
       await client.query('BEGIN');
       await client.query(fs.readFileSync(path.join(migrationsDir, name), 'utf8'));
@@ -225,23 +225,22 @@ async function createGroup({ name, description = '', ownerId, courseId }) {
 }
 
 async function deleteGroup(id, ownerId) {
-  const group = await pool.query(
-    'SELECT id, owner_id FROM study_groups WHERE id = $1',
-    [id],
-  );
-  if (group.rowCount === 0) {
-    return { status: 'not-found' };
-  }
-  if (Number(group.rows[0].owner_id) !== Number(ownerId)) {
-    return { status: 'forbidden' };
-  }
   const deleted = await pool.query(
     'DELETE FROM study_groups WHERE id = $1 AND owner_id = $2 RETURNING id',
     [id, ownerId],
   );
-  return deleted.rowCount > 0
-    ? { status: 'deleted' }
-    : { status: 'forbidden' };
+  return deleted.rowCount > 0;
+}
+
+async function updateGroup(id, ownerId, { name, description }) {
+  const updated = await pool.query(
+    `UPDATE study_groups
+     SET name = $3, description = $4
+     WHERE id = $1 AND owner_id = $2
+     RETURNING id, name, description, created_at, course_id, owner_id`,
+    [id, ownerId, name, description],
+  );
+  return updated.rows[0] || null;
 }
 
 async function getGroupById(id) {
@@ -399,6 +398,7 @@ module.exports = {
   getGroups,
   createGroup,
   deleteGroup,
+  updateGroup,
   getGroupById,
   joinGroup,
   getUserGroups,

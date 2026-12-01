@@ -1,5 +1,10 @@
 const db = require('../db');
-const { ConflictError, NotFoundError } = require('../errors');
+const {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} = require('../errors');
 
 async function joinGroup(userId, groupId) {
   const result = await db.joinGroup(userId, groupId);
@@ -17,4 +22,61 @@ async function isGroupMember(userId, groupId) {
   return db.isGroupMember(userId, groupId);
 }
 
-module.exports = { joinGroup, getUserGroups, isGroupMember };
+async function deleteGroup(userId, groupId) {
+  const group = await db.getGroupById(groupId);
+  if (!group) throw new NotFoundError('Group not found.');
+  if (Number(group.owner_id) !== Number(userId)) {
+    throw new ForbiddenError('Only the group owner can delete this group.');
+  }
+
+  if (await db.deleteGroup(groupId, userId)) return;
+
+  const currentGroup = await db.getGroupById(groupId);
+  if (!currentGroup) throw new NotFoundError('Group not found.');
+  if (Number(currentGroup.owner_id) !== Number(userId)) {
+    throw new ForbiddenError('Only the group owner can delete this group.');
+  }
+  throw new ConflictError('The group changed before it could be deleted. Please retry.');
+}
+
+async function updateGroup(userId, groupId, input) {
+  const group = await db.getGroupById(groupId);
+  if (!group) throw new NotFoundError('Group not found.');
+  if (Number(group.owner_id) !== Number(userId)) {
+    throw new ForbiddenError('Only the group owner can edit this group.');
+  }
+
+  const name = String(input?.name === undefined ? group.name : input.name || '').trim();
+  const description = String(
+    input?.description === undefined ? group.description : input.description || '',
+  ).trim();
+  if (!name) throw new ValidationError('Group name is required.');
+
+  try {
+    const updated = await db.updateGroup(groupId, userId, {
+      name: name.slice(0, 120),
+      description: description.slice(0, 500),
+    });
+    if (updated) return updated;
+  } catch (error) {
+    if (error.code === '23505') {
+      throw new ConflictError('A group with this name already exists for the selected course.');
+    }
+    throw error;
+  }
+
+  const currentGroup = await db.getGroupById(groupId);
+  if (!currentGroup) throw new NotFoundError('Group not found.');
+  if (Number(currentGroup.owner_id) !== Number(userId)) {
+    throw new ForbiddenError('Only the group owner can edit this group.');
+  }
+  throw new ConflictError('The group changed before it could be updated. Please retry.');
+}
+
+module.exports = {
+  joinGroup,
+  getUserGroups,
+  isGroupMember,
+  deleteGroup,
+  updateGroup,
+};

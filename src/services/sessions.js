@@ -16,9 +16,11 @@ function parseInterval(input) {
 
 async function scheduleSession(userId, groupId, input) {
   const interval = parseInterval(input);
-  const membership = await db.isGroupMember(userId, groupId);
-  if (membership.status === 'not-found') throw new NotFoundError('Study group not found.');
-  if (!membership.isMember) throw new ForbiddenError('Only group members can schedule sessions.');
+  const group = await db.getGroupById(groupId);
+  if (!group) throw new NotFoundError('Study group not found.');
+  if (Number(group.owner_id) !== Number(userId)) {
+    throw new ForbiddenError('Only the group owner can schedule sessions.');
+  }
   try {
     return await db.createSession({ userId, groupId, ...interval });
   } catch (error) {
@@ -32,8 +34,10 @@ async function scheduleSession(userId, groupId, input) {
 async function getUpcomingSessions(userId, groupId) {
   const group = await db.getGroupById(groupId);
   if (!group) throw new NotFoundError('Study group not found.');
-  const membership = await db.isGroupMember(userId, groupId);
-  if (!membership.isMember) throw new ForbiddenError('Only group members can view these sessions.');
+  if (Number(group.owner_id) !== Number(userId)) {
+    const membership = await db.isGroupMember(userId, groupId);
+    if (!membership.isMember) throw new ForbiddenError('Only group members can view these sessions.');
+  }
   return db.getUpcomingSessions(groupId, userId);
 }
 

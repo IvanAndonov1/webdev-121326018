@@ -58,7 +58,7 @@ function getTools() {
     },
     {
       name: 'list_sessions',
-      description: 'Lists upcoming sessions in a group where the authenticated MCP user is a member.',
+      description: 'Lists upcoming sessions for the authenticated MCP user when they own or belong to the group.',
       inputSchema: {
         type: 'object',
         properties: { token: { type: 'string' }, groupId: { type: 'integer' } },
@@ -67,7 +67,7 @@ function getTools() {
     },
     {
       name: 'schedule_session',
-      description: 'Schedules a session for an authenticated MCP user who belongs to the group.',
+      description: 'Schedules a session for the authenticated MCP user who owns the group.',
       inputSchema: {
         type: 'object',
         properties: {

@@ -29,8 +29,9 @@ Study groups.
 
 ## Auth
 - Local: the app uses email and password sign-in against the `users` table in PostgreSQL.
-- Provider: Google OAuth is planned as a later project feature, but this Exercise 2 slice does not implement it yet.
+- Provider: Google OAuth is planned, but the flow is not implemented yet. Migration `003_google_accounts_and_sessions.sql` adds a unique Google subject field and permits a null password hash for provider-only users.
 - Linking: a user who signs in with both local and provider-based auth is treated as the same account when the email matches, and that logic is verified during future auth work.
+- Persistent session preparation: the same migration creates the PostgreSQL `session` table shape for the future `connect-pg-simple` store; the app still uses its existing session store until that integration is implemented.
 
 ## MCP tools
 | Tool | What it does | Who may call it |
@@ -40,7 +41,7 @@ Study groups.
 | `list_groups` | Lists the authenticated student's joined StudySync groups through the shared group service. | Authenticated MCP bearer token mapped to a seeded or configured user. |
 | `join_group` | Joins an open study group through the shared membership service and enforces capacity and duplicate rules. | Authenticated MCP bearer token. |
 | `list_sessions` | Lists upcoming sessions for a group when the authenticated MCP user is a member. | Authenticated MCP bearer token. |
-| `schedule_session` | Creates a study session through the shared scheduling service and enforces membership and overlap rules. | Authenticated MCP bearer token. |
+| `schedule_session` | Creates a study session through the shared scheduling service and enforces group-owner and overlap rules. | Authenticated MCP bearer token mapped to the group owner. |
 
 ### Future MCP tools
 - `find_group`, `create_group`, and `delete_group` are not implemented as MCP tools in this project.
@@ -53,7 +54,9 @@ Study groups.
 ## Architecture
 - `server.js` boots the app and initializes the database schema.
 - `src/app.js` handles Express routes, login/logout flows, auth guarding, and authenticated API endpoints.
-- `src/db.js` owns the database queries, the schema bootstrap, and the deterministic seed logic for development.
+- `src/db.js` owns database queries, repeatable schema bootstrap, numbered-migration execution, and deterministic development seeds.
+- `src/services/groups.js` enforces owner-only group editing/deletion; `src/services/sessions.js` enforces owner-only scheduling and member access to upcoming sessions for HTTP and MCP callers.
+- `db/migrations/003_google_accounts_and_sessions.sql` prepares nullable provider-only credentials, a unique Google subject, and the PostgreSQL session-store table without implementing OAuth or replacing the current session store.
 - `public/groups.html` and `public/groups.js` render and update the study-groups page in the browser.
 - The Exercise 1 MCP server in `mcp-server/server.js` stays separate and is not used as a direct database layer for the web app.
 
@@ -83,7 +86,7 @@ Study groups.
 - [AC-19] A signed-in student joins an open study group and PostgreSQL records exactly one membership.
 - [AC-20] Attempting to join the same group twice returns 409 Conflict and leaves one membership row.
 - [AC-21] Attempting to join a full study group returns 409 Conflict and inserts no membership.
-- [AC-22] A member schedules a valid session and the session appears in the group's upcoming-session list.
+- [AC-22] The group owner schedules a valid session, and group members can view it in the upcoming-session list.
 - [AC-23] Scheduling a partially, fully, or identically overlapping session in the same group returns 409 Conflict and saves no session.
 - [AC-24] A session whose end is not later than its start returns 422 Unprocessable Entity.
 - [AC-25] The authenticated session creator can reschedule or cancel only their own session.
@@ -93,6 +96,8 @@ Study groups.
 - [AC-29] The browser clearly shows loading, empty, success, and error states for membership and scheduling.
 - [AC-30] Project MCP tools call the shared service functions and enforce the same authenticated identity and authorization rules as the HTTP API.
 - [AC-31] Model-assisted study suggestions are valid, labeled, and fall back deterministically without preventing manual scheduling.
+- [AC-32] Only a group's owner can edit its name and description; its owner and associated course remain immutable.
+- [AC-33] Fresh installations and existing Exercise 3 databases apply new numbered migrations once without losing user, membership, scheduled-session, or persistent-session data.
 
 ## Traceability
 | Criterion | Test |
@@ -109,7 +114,7 @@ Study groups.
 | AC-10 | `tests/app.test.js` API and server-side ownership authorization |
 | AC-11 | `tests/app.test.js` authenticated database-backed group list |
 | AC-12 | `tests/app.test.js` group creation assigns authenticated owner |
-| AC-13 | `tests/app.test.js` owner, forbidden, unauthenticated, and missing deletion outcomes |
+| AC-13 | `tests/app.test.js` HTTP deletion outcomes and `tests/exercise3.test.js` service-layer owner enforcement |
 | AC-14 | `tests/app.test.js` session fixation prevention |
 | AC-15 | `tests/app.test.js` logout destroys session and clears cookie |
 | AC-16 | `tests/app.test.js` protected page and API authentication |
@@ -118,7 +123,7 @@ Study groups.
 | AC-19 | `tests/exercise3.test.js` duplicate and capacity membership rules |
 | AC-20 | `tests/exercise3.test.js` duplicate and capacity membership rules |
 | AC-21 | `tests/exercise3.test.js` HTTP duplicate join and unauthenticated membership |
-| AC-22 | `tests/exercise3.test.js` overlap and boundary scheduling |
+| AC-22 | `tests/exercise3.test.js` owner-only scheduling and member visibility |
 | AC-23 | `tests/exercise3.test.js` overlap and boundary scheduling |
 | AC-24 | `tests/exercise3.test.js` invalid intervals and unauthenticated scheduling |
 | AC-25 | `tests/exercise3.test.js` creator-only reschedule and cancel |
@@ -128,8 +133,11 @@ Study groups.
 | AC-29 | `tests/exercise3.test.js` browser states and model fallback |
 | AC-30 | `tests/exercise3.test.js` real MCP authentication, membership, scheduling, overlap, and identity integration |
 | AC-31 | `tests/exercise3.test.js` browser states and model fallback |
+| AC-32 | `tests/app.test.js` HTTP edit permissions and `tests/exercise3.test.js` service-layer ownership |
+| AC-33 | `tests/migrations.test.js` fresh and existing Exercise 3 migration compatibility |
 
 ## Spec vs result
-- Passed criteria: StudySync has local sign-in, PostgreSQL-backed groups and memberships, protected browser/API flows, study-session scheduling, creator authorization, model fallback, and real protocol-level MCP tools.
+- Passed criteria: StudySync has local sign-in, PostgreSQL-backed groups and memberships, protected browser/API flows, owner-authorized group editing/deletion and session scheduling, member access to upcoming sessions, creator authorization, model fallback, and real protocol-level MCP tools.
+- Stage 2 database preparation: migration 003 is covered against fresh and existing Exercise 3 schemas; Google OAuth, verified-email linking, and persistent-session runtime integration remain unimplemented.
 - Missed or corrected behavior: Passwords use bcrypt instead of unsalted SHA-256, the MCP specification now lists only implemented tools, MCP bearer-token diagnostics do not expose raw requests, and test database resets are guarded and serialized.
 - Actual specification refinement after testing: AC-6 and AC-7 remain future criteria. AC-8, AC-9, AC-19 through AC-31 are implemented and mapped to regression tests; the project no longer claims provider linking or extra full-project screens that are outside this exercise.

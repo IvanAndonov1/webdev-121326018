@@ -286,6 +286,7 @@ test('login and logout error branches are handled safely', async () => {
 test('createGroup and deleteGroup failure branches are exercised', async () => {
   const originalCreateGroup = db.createGroup;
   const originalDeleteGroup = db.deleteGroup;
+  const originalGetGroupById = db.getGroupById;
   const originalGetGroups = db.getGroups;
 
   try {
@@ -320,16 +321,18 @@ test('createGroup and deleteGroup failure branches are exercised', async () => {
     assert.equal(listResponse.code, 500);
     assert.equal(listResponse.payload.error, 'Unable to load groups.');
 
+    db.getGroupById = async () => ({ id: 42, owner_id: 1 });
     db.deleteGroup = async () => { throw new Error('delete failed'); };
     const deleteRoute = app._router.stack.find((layer) => layer.route && layer.route.path === '/api/groups/:id' && layer.route.methods.delete);
     const deleteHandler = deleteRoute.route.stack[1].handle;
     const deleteResponse = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; }, end() { return this; } };
     await deleteHandler({ params: { id: '42' }, session: { user: { id: 1 } } }, deleteResponse);
-    assert.equal(deleteResponse.code, 400);
-    assert.equal(deleteResponse.payload.error, 'Unable to delete group.');
+    assert.equal(deleteResponse.code, 500);
+    assert.equal(deleteResponse.payload.error, 'Unable to complete the request.');
   } finally {
     db.createGroup = originalCreateGroup;
     db.deleteGroup = originalDeleteGroup;
+    db.getGroupById = originalGetGroupById;
     db.getGroups = originalGetGroups;
   }
 });
@@ -668,6 +671,7 @@ test('AC-13 owner, forbidden, unauthenticated, and nonexistent deletion outcomes
     .delete(`/api/groups/${created.body.id}`)
     .expect(403);
   assert.equal(forbidden.body.error, 'Only the group owner can delete this group.');
+  assert.ok(await db.getGroupById(created.body.id), 'a forbidden delete must leave the group intact');
 
   await request(app)
     .delete(`/api/groups/${created.body.id}`)
@@ -679,6 +683,58 @@ test('AC-13 owner, forbidden, unauthenticated, and nonexistent deletion outcomes
 
   await owner
     .delete('/api/groups/999999')
+    .expect(404);
+});
+
+test('AC-32 only the group owner can edit its name and description', async () => {
+  const owner = request.agent(app);
+  await createSessionCookie(owner, 'demo@studysync.local', 'demo123');
+  const created = await owner
+    .post('/api/groups')
+    .send({ name: 'Editable Group', description: 'Original description', courseId: 1 })
+    .expect(201);
+
+  const member = request.agent(app);
+  await createSessionCookie(member, 'mentor@studysync.local', 'mentor123');
+  await member
+    .patch(`/api/groups/${created.body.id}`)
+    .send({ name: 'Unauthorized rename', description: 'Unauthorized change' })
+    .expect(403);
+
+  const unchanged = await db.getGroupById(created.body.id);
+  assert.equal(unchanged.name, 'Editable Group');
+  assert.equal(unchanged.description, 'Original description');
+
+  await request(app)
+    .patch(`/api/groups/${created.body.id}`)
+    .send({ name: 'Unauthenticated edit' })
+    .expect(401);
+
+  const updated = await owner
+    .patch(`/api/groups/${created.body.id}`)
+    .send({
+      name: 'Updated Group',
+      description: 'Updated description',
+      ownerId: 2,
+      courseId: 999999,
+    })
+    .expect(200);
+  assert.equal(updated.body.name, 'Updated Group');
+  assert.equal(updated.body.description, 'Updated description');
+  assert.equal(Number(updated.body.owner_id), Number(created.body.owner_id));
+  assert.equal(Number(updated.body.course_id), Number(created.body.course_id));
+
+  await owner
+    .patch(`/api/groups/${created.body.id}`)
+    .send({ name: 'Algorithms Lab' })
+    .expect(409);
+  await owner
+    .patch(`/api/groups/${created.body.id}`)
+    .send({ name: '   ' })
+    .expect(422);
+  await owner
+    .patch('/api/groups/999999')
+    .send({ name: 'Missing group' })
     .expect(404);
 });
 
@@ -724,13 +780,18 @@ test('group creation validates owner and course, and deleteGroup handles failure
   }
 
   db.pool.query = async (sql) => {
-    if (sql.startsWith('SELECT id, owner_id')) {
-      return { rowCount: 1, rows: [{ id: 1, owner_id: 1 }] };
-    }
+    assert.match(sql, /DELETE FROM study_groups WHERE id = \$1 AND owner_id = \$2/);
     return { rowCount: 0, rows: [] };
   };
   try {
-    assert.deepEqual(await db.deleteGroup(1, 1), { status: 'forbidden' });
+    assert.equal(await db.deleteGroup(1, 1), false);
+  } finally {
+    db.pool.query = originalQuery;
+  }
+
+  db.pool.query = async () => ({ rows: [] });
+  try {
+    assert.equal(await db.updateGroup(999999, 1, { name: 'Missing', description: '' }), null);
   } finally {
     db.pool.query = originalQuery;
   }

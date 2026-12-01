@@ -175,6 +175,19 @@ function createApp() {
     }
   });
 
+  app.patch('/api/groups/:id', requireApiAuth, async (req, res) => {
+    try {
+      const group = await groupsService.updateGroup(
+        req.session.user.id,
+        req.params.id,
+        req.body,
+      );
+      return res.json(group);
+    } catch (error) {
+      return sendDomainError(res, error);
+    }
+  });
+
   app.get('/api/groups/me', requireApiAuth, async (req, res) => {
     try {
       const groups = await groupsService.getUserGroups(req.session.user.id);
@@ -230,16 +243,10 @@ function createApp() {
 
   app.delete('/api/groups/:id', requireApiAuth, async (req, res) => {
     try {
-      const result = await db.deleteGroup(req.params.id, req.session.user.id);
-      if (result.status === 'not-found') {
-        return res.status(404).json({ error: 'Group not found.' });
-      }
-      if (result.status === 'forbidden') {
-        return res.status(403).json({ error: 'Only the group owner can delete this group.' });
-      }
+      await groupsService.deleteGroup(req.session.user.id, req.params.id);
       return res.status(204).end();
     } catch (error) {
-      return res.status(400).json({ error: 'Unable to delete group.' });
+      return sendDomainError(res, error);
     }
   });
 
