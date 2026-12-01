@@ -16,7 +16,7 @@ async function start() {
   const app = createApp();
   const port = config.port;
   app.listen(port, () => {
-    console.log(`StudySync running on http://localhost:${port}`);
+    console.log(`StudySync listening on port ${port}.`);
   });
 }
 

@@ -21,7 +21,7 @@ async function generateStudySuggestions({ topic, goal }, client, options = {}) {
   const key = process.env.GEMINI_API_KEY || '';
   if (!key) return { suggestions: [...FALLBACK], source: 'fallback', fallback: true };
 
-  const model = process.env.MODEL_NAME || 'gemini-2.5-flash';
+  const model = process.env.MODEL_NAME || 'gemini-3.5-flash-lite';
   const timeoutMs = Number(options.timeoutMs || 5000);
   const timeout = options.timeout || ((ms) => AbortSignal.timeout(ms));
   try {

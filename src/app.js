@@ -34,6 +34,27 @@ function sendDomainError(res, error) {
   return res.status(500).json({ error: 'Unable to complete the request.' });
 }
 
+function asyncRoute(handler) {
+  return (req, res, next) => Promise.resolve()
+    .then(() => handler(req, res, next))
+    .catch(next);
+}
+
+function handleHttpError(error, req, res, next) {
+  if (res.headersSent) return next(error);
+
+  const isInvalidBody = error?.type === 'entity.parse.failed';
+  const status = isInvalidBody ? 400 : 500;
+  const message = isInvalidBody ? 'Invalid request body.' : 'Internal server error.';
+  const wantsJson = req.path.startsWith('/api/')
+    || (typeof req.accepts === 'function' && req.accepts('json') && !req.accepts('html'));
+
+  if (wantsJson) return res.status(status).json({ error: message });
+  return res.status(status).type('text/plain').send(
+    isInvalidBody ? 'Invalid request.' : 'The request could not be completed.',
+  );
+}
+
 function getSessionSecret() {
   return validateSessionSecret(process.env.SESSION_SECRET);
 }
@@ -247,7 +268,7 @@ function createApp({
     return res.redirect('/study-groups');
   });
 
-  app.post('/login', async (req, res) => {
+  app.post('/login', asyncRoute(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
 
@@ -279,7 +300,7 @@ function createApp({
         return res.redirect(redirectUrl);
       });
     });
-  });
+  }));
 
   app.post('/logout', (req, res) => {
     const destroy = () => {
@@ -306,6 +327,15 @@ function createApp({
   app.get(['/study-sessions', '/sessions.html'], requireAuth, (req, res) => {
     res.sendFile(path.join(publicDir, 'sessions.html'));
   });
+
+  app.get('/health', asyncRoute(async (req, res) => {
+    try {
+      await db.pool.query('SELECT 1');
+      return res.status(200).json({ status: 'ok' });
+    } catch {
+      return res.status(503).json({ status: 'unavailable' });
+    }
+  }));
 
   app.use(express.static(publicDir));
 
@@ -339,7 +369,13 @@ function createApp({
       });
       return res.status(201).json({ ...group, is_owner: true });
     } catch (error) {
-      return res.status(400).json({ error: error.message || 'Unable to create the group.' });
+      if (error.message === 'Group name is required.' || error.message === 'A valid course is required.') {
+        return res.status(422).json({ error: error.message });
+      }
+      if (error.code === '23505') {
+        return res.status(409).json({ error: 'A group with this name already exists for the selected course.' });
+      }
+      return res.status(500).json({ error: 'Unable to create the group.' });
     }
   });
 
@@ -410,13 +446,13 @@ function createApp({
     }
   });
 
-  app.post('/api/model/suggestions', requireApiAuth, async (req, res) => {
+  app.post('/api/model/suggestions', requireApiAuth, asyncRoute(async (req, res) => {
     const result = await modelService.generateStudySuggestions({
       topic: req.body?.topic,
       goal: req.body?.goal,
     });
     return res.json(result);
-  });
+  }));
 
   app.delete('/api/groups/:id', requireApiAuth, async (req, res) => {
     try {
@@ -432,6 +468,12 @@ function createApp({
     return res.redirect(target);
   });
 
+  app.use((req, res) => {
+    if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found.' });
+    return res.status(404).type('text/plain').send('Page not found.');
+  });
+  app.use(handleHttpError);
+
   return app;
 }
 
@@ -443,4 +485,6 @@ module.exports = {
   isSecureCookie,
   safeNextDestination,
   sendDomainError,
+  asyncRoute,
+  handleHttpError,
 };

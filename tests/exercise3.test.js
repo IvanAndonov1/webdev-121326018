@@ -597,6 +597,40 @@ test('AC-8 hosted model fallback integration is implemented', async () => {
   assert.equal(result.fallback, true);
 });
 
+test('model default uses the current supported model and sends only topic and goal fields', async () => {
+  const originalKey = process.env.GEMINI_API_KEY;
+  const originalModel = process.env.MODEL_NAME;
+  process.env.GEMINI_API_KEY = 'test-key-not-used-for-network';
+  delete process.env.MODEL_NAME;
+  let capturedUrl;
+  let capturedPrompt;
+  try {
+    const result = await model.generateStudySuggestions(
+      { topic: 'graph traversal', goal: 'exam review' },
+      async (url, options) => {
+        capturedUrl = url;
+        capturedPrompt = JSON.parse(options.body).contents[0].parts[0].text;
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [{ content: { parts: [{ text: '{"suggestions":["Review graph traversal"]}' }] } }],
+          }),
+        };
+      },
+    );
+    assert.equal(result.fallback, false);
+    assert.match(capturedUrl, /\/models\/gemini-3\.5-flash-lite:generateContent/);
+    assert.match(capturedPrompt, /Topic: graph traversal/);
+    assert.match(capturedPrompt, /Goal: exam review/);
+    assert.doesNotMatch(capturedPrompt, /email|password|membership/i);
+  } finally {
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+    if (originalModel === undefined) delete process.env.MODEL_NAME;
+    else process.env.MODEL_NAME = originalModel;
+  }
+});
+
 test('AC-29 HTTP group, session, model, and safe redirect paths are exercised', async () => {
   const agent = request.agent(app);
   await login(agent, 'demo@studysync.local', 'demo123');

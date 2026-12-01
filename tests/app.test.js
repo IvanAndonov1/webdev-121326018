@@ -16,6 +16,7 @@ const {
   isSecureCookie,
   safeNextDestination,
   sendDomainError,
+  handleHttpError,
 } = require('../src/app');
 const db = require('../src/db');
 const { initializeDatabase, resetDatabase, seedDevelopmentData } = db;
@@ -142,6 +143,88 @@ test('course catalog failures return a safe API error without leaking database d
   } finally {
     db.getCourses = originalGetCourses;
   }
+});
+
+test('health reports database readiness without exposing connection errors', async () => {
+  const ready = await request(app).get('/health').expect(200);
+  assert.deepEqual(ready.body, { status: 'ok' });
+
+  const originalQuery = db.pool.query;
+  db.pool.query = async () => {
+    throw new Error('private connection details must not be returned');
+  };
+  try {
+    const unavailable = await request(app).get('/health').expect(503);
+    assert.deepEqual(unavailable.body, { status: 'unavailable' });
+    assert.doesNotMatch(JSON.stringify(unavailable.body), /private connection details/);
+  } finally {
+    db.pool.query = originalQuery;
+  }
+});
+
+test('central error handling returns safe 400, 404, and 500 responses', async () => {
+  const malformed = await request(app)
+    .post('/api/model/suggestions')
+    .set('Content-Type', 'application/json')
+    .send('{"unfinished":')
+    .expect(400);
+  assert.deepEqual(malformed.body, { error: 'Invalid request body.' });
+
+  const apiMissing = await request(app).get('/api/does-not-exist').expect(404);
+  assert.deepEqual(apiMissing.body, { error: 'Not found.' });
+  const pageMissing = await request(app).get('/no-such-page').expect(404);
+  assert.equal(pageMissing.text, 'Page not found.');
+
+  const originalGetUserByEmail = db.getUserByEmail;
+  db.getUserByEmail = async () => {
+    throw new Error('private database connection detail');
+  };
+  try {
+    const failure = await request(app)
+      .post('/login')
+      .set('Accept', 'application/json')
+      .send({ email: 'demo@studysync.local', password: 'demo123' })
+      .expect(500);
+    assert.deepEqual(failure.body, { error: 'Internal server error.' });
+    assert.doesNotMatch(JSON.stringify(failure.body), /private database connection detail/);
+  } finally {
+    db.getUserByEmail = originalGetUserByEmail;
+  }
+
+  const forwardedError = new Error('already started');
+  let receivedError;
+  handleHttpError(
+    forwardedError,
+    { path: '/page', accepts: () => false },
+    { headersSent: true },
+    (error) => { receivedError = error; },
+  );
+  assert.equal(receivedError, forwardedError);
+
+  const textResponse = {
+    headersSent: false,
+    status(code) { this.statusCode = code; return this; },
+    type(contentType) { this.contentType = contentType; return this; },
+    send(body) { this.body = body; return this; },
+  };
+  handleHttpError(new Error('private'), { path: '/page', accepts: () => false }, textResponse, () => {});
+  assert.equal(textResponse.statusCode, 500);
+  assert.equal(textResponse.body, 'The request could not be completed.');
+
+  const invalidTextResponse = {
+    headersSent: false,
+    status(code) { this.statusCode = code; return this; },
+    type(contentType) { this.contentType = contentType; return this; },
+    send(body) { this.body = body; return this; },
+  };
+  handleHttpError(
+    { type: 'entity.parse.failed' },
+    { path: '/page', accepts: () => false },
+    invalidTextResponse,
+    () => {},
+  );
+  assert.equal(invalidTextResponse.statusCode, 400);
+  assert.equal(invalidTextResponse.body, 'Invalid request.');
 });
 
 test('AC-13 the owner can remove a database row and it disappears from the list', async (t) => {
@@ -375,14 +458,34 @@ test('createGroup and deleteGroup failure branches are exercised', async () => {
     const handler = createRoute.route.stack[1].handle;
     const response = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; } };
     await handler({ body: { name: 'Test group' }, session: { user: { id: 1 } } }, response);
-    assert.equal(response.code, 400);
-    assert.equal(response.payload.error, 'create failed');
+    assert.equal(response.code, 500);
+    assert.equal(response.payload.error, 'Unable to create the group.');
 
     db.createGroup = async () => { throw {}; };
     const objectMessageResponse = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; } };
     await handler({ body: { name: 'Test group' }, session: { user: { id: 1 } } }, objectMessageResponse);
-    assert.equal(objectMessageResponse.code, 400);
+    assert.equal(objectMessageResponse.code, 500);
     assert.equal(objectMessageResponse.payload.error, 'Unable to create the group.');
+
+    db.createGroup = async () => { throw new Error('Group name is required.'); };
+    const invalidGroupResponse = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; } };
+    await handler({ body: { name: '' }, session: { user: { id: 1 } } }, invalidGroupResponse);
+    assert.equal(invalidGroupResponse.code, 422);
+    assert.equal(invalidGroupResponse.payload.error, 'Group name is required.');
+
+    db.createGroup = async () => { throw new Error('A valid course is required.'); };
+    const invalidCourseResponse = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; } };
+    await handler({ body: { name: 'No course' }, session: { user: { id: 1 } } }, invalidCourseResponse);
+    assert.equal(invalidCourseResponse.code, 422);
+    assert.equal(invalidCourseResponse.payload.error, 'A valid course is required.');
+
+    const duplicateError = new Error('duplicate key detail');
+    duplicateError.code = '23505';
+    db.createGroup = async () => { throw duplicateError; };
+    const conflictResponse = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; } };
+    await handler({ body: { name: 'Duplicate group' }, session: { user: { id: 1 } } }, conflictResponse);
+    assert.equal(conflictResponse.code, 409);
+    assert.equal(conflictResponse.payload.error, 'A group with this name already exists for the selected course.');
 
     db.getGroups = async () => { throw new Error('list failed'); };
     const listRoute = app._router.stack.find((layer) => layer.route && layer.route.path === '/api/groups' && layer.route.methods.get);

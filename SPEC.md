@@ -22,7 +22,7 @@ Study groups.
 - The repository must keep the Exercise 1 MCP server working without changing its contract.
 
 ## The model feature
-- Model: Gemini 2.5 Flash, or a similar hosted model selected via environment configuration.
+- Provider: Google Gemini API. Default model: `gemini-3.5-flash-lite`, settable with `MODEL_NAME`. The prior `gemini-2.5-flash` default is deprecated and automatically routes to the replacement model.
 - Input: the user provides a course topic, weak area, or study goal, and the app asks the model for suggestions.
 - Output: the model returns a small list of group names or revision prompts labeled as suggestions, never as facts the app already knows.
 - When it fails: the app shows a friendly fallback message, keeps the rest of the screen usable, and does not block the user from browsing study groups.
