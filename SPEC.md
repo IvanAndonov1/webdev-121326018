@@ -30,7 +30,7 @@ Study groups.
 ## Auth
 - Local: the app uses email and password sign-in against the `users` table in PostgreSQL.
 - Provider: Google OAuth uses OpenID Connect identity verification, session-bound state, PKCE, a nonce, and a verified email claim. Google configuration is optional; the local-password flow remains available when Google is not configured.
-- Linking: a verified Google email matching one StudySync account links that provider subject to the existing user row, preserving memberships and scheduled sessions. A signed-in user can explicitly link only a Google identity whose verified email matches that account. Ambiguous email matches, mismatched identities, and competing provider links are rejected.
+- Linking: users must first sign in with their local password, then explicitly link Google from the authenticated study-groups page. The verified Google email must match that account; linking adds the provider subject to the existing user row, preserving memberships and scheduled sessions. Anonymous Google sign-in never links an existing local account by email alone. New Google identities with unused emails may create Google-only accounts. Ambiguous email matches, mismatched identities, and competing provider links are rejected.
 - Sessions: production uses the PostgreSQL `connect-pg-simple` store and the table introduced by migration `003_google_accounts_and_sessions.sql`; development and tests use the in-memory store. Production cookies are secure and trust the configured single hosting proxy.
 
 ## MCP tools
@@ -60,6 +60,16 @@ Study groups.
 - `db/migrations/003_google_accounts_and_sessions.sql` adds provider-only account support, a unique Google subject, and the PostgreSQL session-store table used by production.
 - `public/groups.html` and `public/groups.js` render and update the study-groups page in the browser.
 - The Exercise 1 MCP server in `mcp-server/server.js` stays separate and is not used as a direct database layer for the web app.
+
+### Browser screens
+
+| Screen | Rendering strategy and source | Loading behavior | Rationale |
+| --- | --- | --- | --- |
+| Login | `src/app.js` serves `public/login.html`; `public/login.js` submits credentials with `fetch` and updates the status message using DOM text. | Starts with an instruction, displays a signing-in status, then shows success or a readable error; the submit button is re-enabled after failure. | Keeps authentication server-owned while providing inline feedback and enabling the protected Google-link flow after local sign-in. |
+| Study groups | `src/app.js` protects and serves `public/groups.html`; `public/groups.js` fetches courses/groups and creates DOM nodes, assigning stored values through text properties rather than HTML interpolation. | Course selector and group list expose loading, empty, error, and success states; model suggestions have their own pending/fallback feedback. | Preserves a small no-framework client, safe rendering, and the existing group/course workflows. |
+| Study sessions | `src/app.js` protects and serves `public/sessions.html`; `public/sessions.js` fetches groups and upcoming sessions and builds interactive DOM elements. | Group/session loading, empty results, API failures, and successful scheduling/edit/cancel operations are surfaced in the page. | Separates session management from group discovery while reusing authenticated API and service-layer authorization. |
+
+These are code-derived rendering and state descriptions. Viewport measurements, rendered screenshots, keyboard-only checks, contrast measurements, and assistive-technology observations remain for manual review.
 
 ## Acceptance criteria
 - [AC-1] A registered student can sign in with a valid local email and password and is redirected to the study-groups page.

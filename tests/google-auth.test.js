@@ -157,12 +157,8 @@ test.afterEach(async () => {
   await db.resetDatabase();
 });
 
-test('AC-6 verified Google sign-in links to the local account and preserves memberships and sessions', async () => {
+test('AC-6 anonymous Google sign-in cannot link an existing local account by email alone', async () => {
   const localUser = await db.getUserByEmail('demo@studysync.local');
-  const membershipRowsBefore = await db.pool.query(
-    'SELECT group_id FROM group_memberships WHERE user_id = $1 ORDER BY group_id',
-    [localUser.id],
-  );
   const groupResult = await db.pool.query(
     'SELECT id FROM study_groups WHERE owner_id = $1 ORDER BY id LIMIT 1',
     [localUser.id],
@@ -193,46 +189,39 @@ test('AC-6 verified Google sign-in links to the local account and preserves memb
   assert.deepEqual(parameters.scope, ['openid', 'email', 'profile']);
   assert.ok(parameters.nonce);
 
-  const callback = await finishGoogleSignIn(googleAgent, state);
-  assert.equal(callback.headers.location, '/study-groups');
+  const callback = await finishGoogleSignIn(googleAgent, state, 403);
+  assert.equal(callback.body.error, 'Sign in with your StudySync password before linking Google.');
   assert.equal(fake.tokenRequests[0].code, 'fake-authorization-code');
   assert.equal(fake.tokenRequests[0].redirect_uri, REDIRECT_URI);
   assert.equal(fake.tokenRequests[0].codeVerifier.length, 43);
   assert.equal(fake.verificationRequests[0].audience, CLIENT_ID);
-
-  const googleUser = await db.getUserByGoogleSub('google-sub-demo');
-  assert.equal(Number(googleUser.id), Number(localUser.id));
-  assert.deepEqual(
-    (await db.pool.query(
-      'SELECT group_id FROM group_memberships WHERE user_id = $1 ORDER BY group_id',
-      [localUser.id],
-    )).rows,
-    membershipRowsBefore.rows,
-  );
+  assert.equal(await db.getUserByGoogleSub('google-sub-demo'), null);
   assert.equal(
     (await db.pool.query('SELECT id FROM study_sessions WHERE id = $1', [savedSession.id])).rowCount,
     1,
   );
-
-  const googleGroups = await googleAgent.get('/api/groups').expect(200);
-  assert.ok(googleGroups.body.some((group) => group.owner_id === localUser.id));
-
-  const localAgent = request.agent(app);
-  await localAgent
-    .post('/login')
-    .send({ email: 'demo@studysync.local', password: 'demo123' })
-    .redirects(0)
-    .expect(302);
-  const localGroups = await localAgent.get('/api/groups').expect(200);
-  assert.deepEqual(
-    localGroups.body.map((group) => group.id).sort(),
-    googleGroups.body.map((group) => group.id).sort(),
-  );
-  assert.equal(Number((await db.getUserByEmail('demo@studysync.local')).id), Number(googleUser.id));
+  await googleAgent.get('/api/groups').expect(401);
 });
 
 test('AC-6 a signed-in local account can link its verified Google identity and reuse it for Google sign-in', async () => {
   const localUser = await db.getUserByEmail('demo@studysync.local');
+  const membershipRowsBefore = await db.pool.query(
+    'SELECT group_id FROM group_memberships WHERE user_id = $1 ORDER BY group_id',
+    [localUser.id],
+  );
+  const groupResult = await db.pool.query(
+    'SELECT id FROM study_groups WHERE owner_id = $1 ORDER BY id LIMIT 1',
+    [localUser.id],
+  );
+  const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const savedSession = await db.createSession({
+    userId: localUser.id,
+    groupId: groupResult.rows[0].id,
+    title: 'Linked-account study session',
+    startsAt: startsAt.toISOString(),
+    endsAt: new Date(startsAt.valueOf() + 60 * 60 * 1000).toISOString(),
+    location: '',
+  });
   const fake = createFakeGoogleClient({
     sub: 'linked-local-google-sub',
     email: 'DEMO@STUDYSYNC.LOCAL',
@@ -247,18 +236,28 @@ test('AC-6 a signed-in local account can link its verified Google identity and r
     .expect(302);
 
   const linkFlow = await beginGoogleSignIn(localAgent, fake);
-  await finishGoogleSignIn(localAgent, linkFlow.state);
-  assert.equal(Number((await db.getUserByGoogleSub('linked-local-google-sub')).id), Number(localUser.id));
+  const linkResult = await finishGoogleSignIn(localAgent, linkFlow.state);
+  assert.equal(linkResult.headers.location, '/study-groups');
+  const googleUser = await db.getUserByGoogleSub('linked-local-google-sub');
+  assert.equal(Number(googleUser.id), Number(localUser.id));
+  assert.deepEqual(
+    (await db.pool.query(
+      'SELECT group_id FROM group_memberships WHERE user_id = $1 ORDER BY group_id',
+      [localUser.id],
+    )).rows,
+    membershipRowsBefore.rows,
+  );
+  assert.equal(
+    (await db.pool.query('SELECT id FROM study_sessions WHERE id = $1', [savedSession.id])).rowCount,
+    1,
+  );
   const localGroups = await localAgent.get('/api/groups').expect(200);
 
   const googleAgent = request.agent(app);
   const signInFlow = await beginGoogleSignIn(googleAgent, fake);
   await finishGoogleSignIn(googleAgent, signInFlow.state);
   const googleGroups = await googleAgent.get('/api/groups').expect(200);
-  assert.deepEqual(
-    googleGroups.body.map((group) => group.id).sort(),
-    localGroups.body.map((group) => group.id).sort(),
-  );
+  assert.deepEqual(googleGroups.body.map((group) => group.id).sort(), localGroups.body.map((group) => group.id).sort());
 });
 
 test('AC-6 unverified Google email is rejected without linking or creating a session', async () => {
@@ -297,8 +296,8 @@ test('AC-6 Google subject and email collisions cannot link two StudySync account
     email_verified: true,
   });
   const secondFlow = await beginGoogleSignIn(agent, fake);
-  const emailCollision = await finishGoogleSignIn(agent, secondFlow.state, 409);
-  assert.equal(emailCollision.body.error, 'This account is already linked to a different Google account.');
+  const emailCollision = await finishGoogleSignIn(agent, secondFlow.state, 403);
+  assert.equal(emailCollision.body.error, 'Sign in with your StudySync password before linking Google.');
   assert.equal((await db.getUserByGoogleSub('already-linked-sub')).id, demo.id);
   assert.equal(await db.getUserByGoogleSub('different-google-sub'), null);
 });
@@ -328,7 +327,7 @@ test("AC-6 an authenticated user cannot link a different user's verified Google 
 test('AC-6 Google state, PKCE, and nonce are single-use and expire safely', async () => {
   const fake = createFakeGoogleClient({
     sub: 'state-test-sub',
-    email: 'demo@studysync.local',
+    email: 'state-test@example.test',
     email_verified: true,
   });
   const agent = request.agent(createOAuthApp(fake));
@@ -488,7 +487,7 @@ test('OAuth callbacks reject a changed account and recover from callback provide
 test('OAuth authentication session regeneration and persistence errors are reported', async () => {
   const fake = createFakeGoogleClient({
     sub: 'session-error-sub',
-    email: 'demo@studysync.local',
+    email: 'session-error@example.test',
     email_verified: true,
   });
   const regenerateStore = createInstrumentedStore({ failDestroy: true });
@@ -497,6 +496,11 @@ test('OAuth authentication session regeneration and persistence errors are repor
   const regenerateFailure = await finishGoogleSignIn(regenerateAgent, regenerateFlow.state, 500);
   assert.equal(regenerateFailure.body.error, 'Unable to save the authenticated session.');
 
+  fake.setIdentity({
+    sub: 'session-save-error-sub',
+    email: 'demo@studysync.local',
+    email_verified: true,
+  });
   const saveStore = createInstrumentedStore();
   const saveAgent = request.agent(createOAuthApp(fake, saveStore));
   await saveAgent
@@ -730,9 +734,10 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
   await withDatabaseOverrides({
     getUsersByNormalizedEmail: async () => [candidate],
     getUserByGoogleSub: async () => null,
+    getUserById: async () => candidate,
     attachGoogleSubject: async () => ({ ...candidate, google_sub: identity.sub }),
   }, async () => {
-    const linked = await googleAuthService.resolveGoogleAccount(identity);
+    const linked = await googleAuthService.resolveGoogleAccount(identity, candidate.id);
     assert.equal(linked.google_sub, identity.sub);
   });
 
@@ -749,16 +754,18 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
   await withDatabaseOverrides({
     getUsersByNormalizedEmail: async () => [{ ...candidate, google_sub: identity.sub }],
     getUserByGoogleSub: async () => null,
+    getUserById: async () => ({ ...candidate, google_sub: identity.sub }),
     attachGoogleSubject: async () => {
       assert.fail('an already-linked subject must not be updated');
     },
   }, async () => {
-    const linked = await googleAuthService.resolveGoogleAccount(identity);
+    const linked = await googleAuthService.resolveGoogleAccount(identity, candidate.id);
     assert.equal(linked.google_sub, identity.sub);
   });
 
   const linkedRace = { ...candidate, google_sub: identity.sub };
   let linkedRaceLookups = 0;
+  let linkedRaceUserLookups = 0;
   await withDatabaseOverrides({
     getUsersByNormalizedEmail: async () => [candidate],
     getUserByGoogleSub: async () => {
@@ -766,9 +773,12 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
       return linkedRaceLookups === 1 ? null : linkedRace;
     },
     attachGoogleSubject: async () => null,
-    getUserById: async () => linkedRace,
+    getUserById: async () => {
+      linkedRaceUserLookups += 1;
+      return linkedRaceUserLookups === 1 ? candidate : linkedRace;
+    },
   }, async () => {
-    const linked = await googleAuthService.resolveGoogleAccount(identity);
+    const linked = await googleAuthService.resolveGoogleAccount(identity, candidate.id);
     assert.equal(linked.id, candidate.id);
   });
 
@@ -799,9 +809,10 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
   }, async () => {
     await assert.rejects(
       googleAuthService.resolveGoogleAccount(identity),
-      /linked to a different user/,
+      /Sign in with your StudySync password before linking Google/,
     );
   });
+  assert.equal(anonymousRaceLookups, 1);
 
   await withDatabaseOverrides({
     getUsersByNormalizedEmail: async () => [candidate],
@@ -810,7 +821,7 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
     getUserById: async () => ({ ...candidate, google_sub: null }),
   }, async () => {
     await assert.rejects(
-      googleAuthService.resolveGoogleAccount(identity),
+      googleAuthService.resolveGoogleAccount(identity, candidate.id),
       /account changed during Google sign-in/,
     );
   });
@@ -818,10 +829,11 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
   await withDatabaseOverrides({
     getUsersByNormalizedEmail: async () => [candidate],
     getUserByGoogleSub: async () => null,
+    getUserById: async () => candidate,
     attachGoogleSubject: async () => { throw Object.assign(new Error('database unavailable'), { code: '08006' }); },
   }, async () => {
     await assert.rejects(
-      googleAuthService.resolveGoogleAccount(identity),
+      googleAuthService.resolveGoogleAccount(identity, candidate.id),
       /database unavailable/,
     );
   });
@@ -833,19 +845,41 @@ test('AC-6 service-layer account resolution handles ambiguous records and concur
     getUserById: async () => ({ ...candidate, google_sub: 'another-sub' }),
   }, async () => {
     await assert.rejects(
-      googleAuthService.resolveGoogleAccount(identity),
+      googleAuthService.resolveGoogleAccount(identity, candidate.id),
       /linked to a different Google account/,
     );
   });
 
+  let concurrentAccountLookups = 0;
   await withDatabaseOverrides({
     getUsersByNormalizedEmail: async () => [candidate],
     getUserByGoogleSub: async () => null,
     attachGoogleSubject: async () => null,
-    getUserById: async () => null,
+    getUserById: async () => {
+      concurrentAccountLookups += 1;
+      return concurrentAccountLookups === 1
+        ? candidate
+        : { ...candidate, google_sub: 'concurrent-other-sub' };
+    },
   }, async () => {
     await assert.rejects(
-      googleAuthService.resolveGoogleAccount(identity),
+      googleAuthService.resolveGoogleAccount(identity, candidate.id),
+      /linked to a different Google account/,
+    );
+  });
+
+  let accountLookups = 0;
+  await withDatabaseOverrides({
+    getUsersByNormalizedEmail: async () => [candidate],
+    getUserByGoogleSub: async () => null,
+    attachGoogleSubject: async () => null,
+    getUserById: async () => {
+      accountLookups += 1;
+      return accountLookups === 1 ? candidate : null;
+    },
+  }, async () => {
+    await assert.rejects(
+      googleAuthService.resolveGoogleAccount(identity, candidate.id),
       /account changed during Google sign-in/,
     );
   });
@@ -946,10 +980,12 @@ test('AC-6 failed concurrent Google account creation resolves the winner or reje
       return subjectLookups === 1 ? null : null;
     },
     createGoogleUser: async () => null,
-    attachGoogleSubject: async () => winner,
+    attachGoogleSubject: async () => assert.fail('an anonymous login must not link an existing account'),
   }, async () => {
-    const resolved = await googleAuthService.resolveGoogleAccount(identity);
-    assert.equal(resolved.id, winner.id);
+    await assert.rejects(
+      googleAuthService.resolveGoogleAccount(identity),
+      /Sign in with your StudySync password before linking Google/,
+    );
   });
 });
 

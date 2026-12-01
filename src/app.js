@@ -10,6 +10,7 @@ const modelService = require('./services/model');
 const googleAuthService = require('./services/google-auth');
 const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('./errors');
 const { validateSessionSecret } = require('./config');
+const { logUnexpectedError } = require('./logging');
 
 const GoogleSessionStore = connectPgSimple(session);
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -26,11 +27,12 @@ function safeNextDestination(value) {
   return value;
 }
 
-function sendDomainError(res, error) {
+function sendDomainError(res, error, req) {
   if (error instanceof ValidationError) return res.status(422).json({ error: error.message });
   if (error instanceof NotFoundError) return res.status(404).json({ error: error.message });
   if (error instanceof ForbiddenError) return res.status(403).json({ error: error.message });
   if (error instanceof ConflictError) return res.status(409).json({ error: error.message });
+  logUnexpectedError(error, { req });
   return res.status(500).json({ error: 'Unable to complete the request.' });
 }
 
@@ -46,6 +48,7 @@ function handleHttpError(error, req, res, next) {
   const isInvalidBody = error?.type === 'entity.parse.failed';
   const status = isInvalidBody ? 400 : 500;
   const message = isInvalidBody ? 'Invalid request body.' : 'Internal server error.';
+  if (!isInvalidBody) logUnexpectedError(error, { req });
   const wantsJson = req.path.startsWith('/api/')
     || (typeof req.accepts === 'function' && req.accepts('json') && !req.accepts('html'));
 
@@ -122,6 +125,7 @@ function matchesOAuthState(pending, providedState) {
 function createApp({
   googleOAuthClientFactory = googleAuthService.createGoogleOAuthClient,
   sessionStore: providedSessionStore,
+  isDatabaseInitialized = () => true,
 } = {}) {
   const app = express();
   const publicDir = path.join(__dirname, '..', 'public');
@@ -168,6 +172,7 @@ function createApp({
       if (error instanceof googleAuthService.GoogleOAuthConfigurationError) {
         return res.status(503).json({ error: 'Google sign-in is not configured.' });
       }
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to start Google sign-in.' });
     }
 
@@ -191,7 +196,8 @@ function createApp({
       req.session.googleOAuth = { state, codeVerifier, nonce, userId, issuedAt: Date.now() };
       await saveSession(req);
       return res.redirect(authorizationUrl);
-    } catch {
+    } catch (error) {
+      logUnexpectedError(error, { req });
       delete req.session.googleOAuth;
       return res.status(500).json({ error: 'Unable to start Google sign-in.' });
     }
@@ -206,7 +212,8 @@ function createApp({
     delete req.session.googleOAuth;
     try {
       await saveSession(req);
-    } catch {
+    } catch (error) {
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to complete Google sign-in.' });
     }
 
@@ -232,6 +239,7 @@ function createApp({
       if (error instanceof googleAuthService.GoogleOAuthConfigurationError) {
         return res.status(503).json({ error: 'Google sign-in is not configured.' });
       }
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to complete Google sign-in.' });
     }
 
@@ -246,8 +254,9 @@ function createApp({
       });
     } catch (error) {
       if (error instanceof ForbiddenError || error instanceof ValidationError) {
-        return sendDomainError(res, error);
+        return sendDomainError(res, error, req);
       }
+      logUnexpectedError(error, { req });
       return res.status(502).json({ error: 'Unable to verify Google sign-in. Please try again.' });
     }
 
@@ -255,14 +264,15 @@ function createApp({
     try {
       user = await googleAuthService.resolveGoogleAccount(identity, pendingUserId);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
 
     try {
       if (pendingUserId === null) await regenerateSession(req);
       req.session.user = { id: user.id, email: user.email, name: user.name };
       await saveSession(req);
-    } catch {
+    } catch (error) {
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to save the authenticated session.' });
     }
     return res.redirect('/study-groups');
@@ -287,12 +297,14 @@ function createApp({
 
     req.session.regenerate((regenerateError) => {
       if (regenerateError) {
+        logUnexpectedError(regenerateError, { req });
         return res.status(500).json({ error: 'Unable to start a secure session.' });
       }
 
       req.session.user = { id: user.id, email: user.email, name: user.name };
       req.session.save((saveError) => {
         if (saveError) {
+          logUnexpectedError(saveError, { req });
           return res.status(500).json({ error: 'Unable to save the session.' });
         }
 
@@ -314,6 +326,7 @@ function createApp({
 
     req.session.destroy((error) => {
       if (error) {
+        logUnexpectedError(error, { req });
         return res.status(500).json({ error: 'Unable to log out.' });
       }
       return destroy();
@@ -331,9 +344,12 @@ function createApp({
   app.get('/health', asyncRoute(async (req, res) => {
     try {
       await db.pool.query('SELECT 1');
-      return res.status(200).json({ status: 'ok' });
+      if (!isDatabaseInitialized()) {
+        return res.status(503).json({ status: 'error', db: 'down' });
+      }
+      return res.status(200).json({ status: 'ok', db: 'ok' });
     } catch {
-      return res.status(503).json({ status: 'unavailable' });
+      return res.status(503).json({ status: 'error', db: 'down' });
     }
   }));
 
@@ -342,7 +358,8 @@ function createApp({
   app.get('/api/courses', requireApiAuth, async (req, res) => {
     try {
       return res.json(await db.getCourses());
-    } catch {
+    } catch (error) {
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to load courses.' });
     }
   });
@@ -355,6 +372,7 @@ function createApp({
         is_owner: Number(group.owner_id) === Number(req.session.user.id),
       })));
     } catch (error) {
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to load groups.' });
     }
   });
@@ -375,6 +393,7 @@ function createApp({
       if (error.code === '23505') {
         return res.status(409).json({ error: 'A group with this name already exists for the selected course.' });
       }
+      logUnexpectedError(error, { req });
       return res.status(500).json({ error: 'Unable to create the group.' });
     }
   });
@@ -384,7 +403,7 @@ function createApp({
       const membership = await groupsService.joinGroup(req.session.user.id, req.params.id);
       return res.status(201).json(membership);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
@@ -397,7 +416,7 @@ function createApp({
       );
       return res.json(group);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
@@ -406,7 +425,7 @@ function createApp({
       const groups = await groupsService.getUserGroups(req.session.user.id);
       return res.json(groups);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
@@ -415,7 +434,7 @@ function createApp({
       const sessions = await sessionsService.getUpcomingSessions(req.session.user.id, req.params.id);
       return res.json(sessions);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
@@ -424,7 +443,7 @@ function createApp({
       const session = await sessionsService.scheduleSession(req.session.user.id, req.params.id, req.body);
       return res.status(201).json(session);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
@@ -433,7 +452,7 @@ function createApp({
       const session = await sessionsService.rescheduleSession(req.session.user.id, req.params.id, req.body);
       return res.json(session);
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
@@ -442,7 +461,7 @@ function createApp({
       await sessionsService.cancelSession(req.session.user.id, req.params.id);
       return res.status(204).end();
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 

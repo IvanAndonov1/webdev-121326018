@@ -13,6 +13,7 @@ This file records AI agent usage during the Web Development course.
 | 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 Stage 3 Google OAuth linking and PostgreSQL production sessions | — |
 | 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 Stage 4 course selection, session screen, shared UI states, and accessibility preparation | — |
 | 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 Stage 5 Docker, health/error handling, CI, model-input disclosure, readiness report, and local verification | — |
+| 2026-12-01 | Copilot SDK in VS Code | — | — | Exercise 4 corrective review: database-outage health readiness, password-proven Google linking, safe diagnostics, architecture table, and final local verification | — |
 
 ## Session Notes
 
@@ -29,6 +30,8 @@ The 2026-12-01 Copilot SDK session used injected Google OAuth fakes and an isola
 The 2026-12-01 Stage 4 session added a protected study-session screen and course selection. Automated tests and course checkers passed; viewport rendering and manual accessibility checks were not performed.
 
 The 2026-12-01 Stage 5 session added production-container and health-check support, safe HTTP error responses, CI integration, and the readiness draft. Automated tests and a local Docker run passed, but there was no hosted deployment, browser/accessibility verification, real provider request, external OAuth verification, or human review.
+
+The 2026-12-01 corrective review session moved database initialization behind the listening HTTP server, verified healthy and refused-database Docker behavior against only local resources, required local authentication before linking Google to an existing account, and updated the architecture/readiness documentation. Browser evidence, hosted deployment, and external account verification remain pending.
 
 ## Pricing Reference
 

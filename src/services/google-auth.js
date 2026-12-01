@@ -67,7 +67,7 @@ function normalizeGoogleIdentity(identity) {
   };
 }
 
-async function attachGoogleSubject(user, googleSub, authenticatedUserId) {
+async function attachGoogleSubject(user, googleSub) {
   if (user.google_sub === googleSub) return user;
   if (user.google_sub) {
     throw new ConflictError('This account is already linked to a different Google account.');
@@ -86,10 +86,9 @@ async function attachGoogleSubject(user, googleSub, authenticatedUserId) {
     db.getUserById(user.id),
   ]);
   if (linkedAccount && Number(linkedAccount.id) === Number(user.id)) return linkedAccount;
-  if (linkedAccount && authenticatedUserId !== null) {
+  if (linkedAccount) {
     throw new ForbiddenError('That Google account is linked to a different user.');
   }
-  if (linkedAccount) throw new ConflictError('That Google account is linked to a different user.');
   if (currentUser?.google_sub) {
     throw new ConflictError('This account was linked to a different Google account.');
   }
@@ -115,6 +114,10 @@ async function resolveGoogleAccount(identity, authenticatedUserId = null) {
     return linkedAccount;
   }
 
+  if (!isLinkFlow && emailMatches.length) {
+    throw new ForbiddenError('Sign in with your StudySync password before linking Google.');
+  }
+
   if (isLinkFlow) {
     if (!Number.isSafeInteger(Number(authenticatedUserId)) || Number(authenticatedUserId) < 1) {
       throw new ForbiddenError('A valid signed-in account is required to link Google.');
@@ -127,11 +130,7 @@ async function resolveGoogleAccount(identity, authenticatedUserId = null) {
     if (emailMatches.length && Number(emailMatches[0].id) !== Number(signedInUser.id)) {
       throw new ConflictError('The Google email matches a different StudySync account.');
     }
-    return attachGoogleSubject(signedInUser, googleSub, authenticatedUserId);
-  }
-
-  if (emailMatches.length) {
-    return attachGoogleSubject(emailMatches[0], googleSub, null);
+    return attachGoogleSubject(signedInUser, googleSub);
   }
 
   const created = await db.createGoogleUser({ email, name, googleSub });
@@ -154,7 +153,7 @@ async function resolveGoogleAccount(identity, authenticatedUserId = null) {
     return linkedAfterRace;
   }
   if (emailMatchesAfterRace.length) {
-    return attachGoogleSubject(emailMatchesAfterRace[0], googleSub, null);
+    throw new ForbiddenError('Sign in with your StudySync password before linking Google.');
   }
   throw new ConflictError('The account changed during Google sign-in. Please retry.');
 }

@@ -588,7 +588,8 @@ test('AC-9 and AC-30 MCP project tools reuse services and carry authenticated id
 test('AC-6 verified provider sign-in and account linking have behavioral test coverage', () => {
   const fs = require('node:fs');
   const tests = fs.readFileSync(require('node:path').join(__dirname, 'google-auth.test.js'), 'utf8');
-  assert.match(tests, /AC-6 verified Google sign-in links to the local account and preserves memberships and sessions/);
+  assert.match(tests, /AC-6 anonymous Google sign-in cannot link an existing local account by email alone/);
+  assert.match(tests, /AC-6 a signed-in local account can link its verified Google identity and reuse it for Google sign-in/);
 });
 
 test('AC-8 hosted model fallback integration is implemented', async () => {

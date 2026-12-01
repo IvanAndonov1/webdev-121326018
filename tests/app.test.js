@@ -147,7 +147,11 @@ test('course catalog failures return a safe API error without leaking database d
 
 test('health reports database readiness without exposing connection errors', async () => {
   const ready = await request(app).get('/health').expect(200);
-  assert.deepEqual(ready.body, { status: 'ok' });
+  assert.deepEqual(ready.body, { status: 'ok', db: 'ok' });
+
+  const initializingApp = createApp({ isDatabaseInitialized: () => false });
+  const initializing = await request(initializingApp).get('/health').expect(503);
+  assert.deepEqual(initializing.body, { status: 'error', db: 'down' });
 
   const originalQuery = db.pool.query;
   db.pool.query = async () => {
@@ -155,7 +159,7 @@ test('health reports database readiness without exposing connection errors', asy
   };
   try {
     const unavailable = await request(app).get('/health').expect(503);
-    assert.deepEqual(unavailable.body, { status: 'unavailable' });
+    assert.deepEqual(unavailable.body, { status: 'error', db: 'down' });
     assert.doesNotMatch(JSON.stringify(unavailable.body), /private connection details/);
   } finally {
     db.pool.query = originalQuery;
@@ -176,8 +180,15 @@ test('central error handling returns safe 400, 404, and 500 responses', async ()
   assert.equal(pageMissing.text, 'Page not found.');
 
   const originalGetUserByEmail = db.getUserByEmail;
+  const originalConsoleError = console.error;
+  const logEntries = [];
+  console.error = (entry) => logEntries.push(entry);
   db.getUserByEmail = async () => {
-    throw new Error('private database connection detail');
+    const error = new Error(
+      'private database connection detail postgres://user:password@database.example/studysync',
+    );
+    error.code = '08006';
+    throw error;
   };
   try {
     const failure = await request(app)
@@ -187,8 +198,17 @@ test('central error handling returns safe 400, 404, and 500 responses', async ()
       .expect(500);
     assert.deepEqual(failure.body, { error: 'Internal server error.' });
     assert.doesNotMatch(JSON.stringify(failure.body), /private database connection detail/);
+    assert.equal(logEntries.length, 1);
+    const logged = JSON.parse(logEntries[0]);
+    assert.equal(logged.event, 'http_request_failed');
+    assert.equal(logged.name, 'Error');
+    assert.equal(logged.code, '08006');
+    assert.equal(logged.method, 'POST');
+    assert.equal(logged.route, '/login');
+    assert.doesNotMatch(logEntries[0], /password|database\.example|private database connection detail/);
   } finally {
     db.getUserByEmail = originalGetUserByEmail;
+    console.error = originalConsoleError;
   }
 
   const forwardedError = new Error('already started');
@@ -207,7 +227,18 @@ test('central error handling returns safe 400, 404, and 500 responses', async ()
     type(contentType) { this.contentType = contentType; return this; },
     send(body) { this.body = body; return this; },
   };
-  handleHttpError(new Error('private'), { path: '/page', accepts: () => false }, textResponse, () => {});
+  const originalErrorLogger = console.error;
+  console.error = () => {};
+  try {
+    handleHttpError(
+      new Error('private'),
+      { path: '/page', accepts: () => false },
+      textResponse,
+      () => {},
+    );
+  } finally {
+    console.error = originalErrorLogger;
+  }
   assert.equal(textResponse.statusCode, 500);
   assert.equal(textResponse.body, 'The request could not be completed.');
 

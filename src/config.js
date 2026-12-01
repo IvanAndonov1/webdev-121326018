@@ -3,7 +3,9 @@ const VALID_ENVIRONMENTS = new Set(['development', 'test', 'production']);
 const SECURE_SSL_MODES = new Set(['require', 'verify-ca', 'verify-full']);
 
 function configurationError(name, message) {
-  return new Error(`${name} ${message}`);
+  const error = new Error(`${name} ${message}`);
+  error.configurationDetail = error.message;
+  return error;
 }
 
 function validateSessionSecret(value) {
