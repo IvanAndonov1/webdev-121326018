@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 require('dotenv').config();
 
-const { initializeDatabase } = require('../src/db');
+const { loadConfig } = require('../src/config');
 
 async function main() {
+  loadConfig();
+  const { initializeDatabase } = require('../src/db');
   await initializeDatabase();
   console.log('Database schema and migrations are ready.');
 }

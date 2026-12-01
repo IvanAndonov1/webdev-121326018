@@ -1,5 +1,5 @@
 process.env.NODE_ENV = 'test';
-process.env.SESSION_SECRET = 'exercise3-test-session-secret';
+process.env.SESSION_SECRET = 'exercise3-test-session-secret-for-local-postgres';
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5433/studysync_test';
 
 const test = require('node:test');
@@ -155,8 +155,17 @@ test('AC-18 destructive test resets are restricted to a dedicated test database'
     delete process.env.STUDYSYNC_TEST_DATABASE;
     assert.equal(db.isDedicatedTestDatabaseName('studysync_test'), true);
     assert.equal(db.isDedicatedTestDatabaseName('studysync'), false);
+    assert.equal(db.isDedicatedTestDatabaseName('another_test_database'), false);
+    assert.equal(
+      db.isDedicatedTestDatabaseName(
+        'studysync_test',
+        'postgresql://postgres:postgres@database.example.test/studysync_test',
+      ),
+      false,
+    );
+    assert.equal(db.isDedicatedTestDatabaseName('studysync_test', 'not-a-database-url'), false);
     process.env.STUDYSYNC_TEST_DATABASE = '1';
-    assert.equal(db.isDedicatedTestDatabaseName('studysync'), true);
+    assert.equal(db.isDedicatedTestDatabaseName('studysync'), false);
   } finally {
     process.env.NODE_ENV = originalNodeEnv;
     if (originalTestFlag === undefined) delete process.env.STUDYSYNC_TEST_DATABASE;

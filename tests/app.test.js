@@ -184,7 +184,7 @@ test('production session security and guard helpers are enforced', () => {
 
     process.env.NODE_ENV = 'test';
     delete process.env.SESSION_SECRET;
-    assert.equal(getSessionSecret(), 'study-sync-dev-secret');
+    assert.throws(() => getSessionSecret(), /SESSION_SECRET/);
     assert.equal(isSecureCookie(), false);
     process.env.NODE_ENV = 'production';
 
@@ -394,23 +394,14 @@ test('login and protected page branches cover the remaining auth flow', async ()
   assert.equal(missingGroup.body.error, 'Group not found.');
 });
 
-test('database module falls back to the local PostgreSQL default when no DATABASE_URL is set', async () => {
+test('database module requires DATABASE_URL instead of silently choosing a local database', () => {
   const originalDatabaseUrl = process.env.DATABASE_URL;
 
   try {
     delete process.env.DATABASE_URL;
     delete require.cache[require.resolve('../src/db')];
 
-    const freshDb = require('../src/db');
-    assert.equal(freshDb.connectionString, 'postgresql://postgres:postgres@127.0.0.1:5432/studysync');
-
-    const originalQuery = freshDb.pool.query;
-    freshDb.pool.query = async () => ({ rows: [] });
-    try {
-      assert.equal(await freshDb.getUserByEmail('missing@studysync.local'), null);
-    } finally {
-      freshDb.pool.query = originalQuery;
-    }
+    assert.throws(() => require('../src/db'), /DATABASE_URL must be set/);
   } finally {
     if (originalDatabaseUrl === undefined) {
       delete process.env.DATABASE_URL;
@@ -418,7 +409,7 @@ test('database module falls back to the local PostgreSQL default when no DATABAS
       process.env.DATABASE_URL = originalDatabaseUrl;
     }
     delete require.cache[require.resolve('../src/db')];
-    require('../src/db');
+    assert.doesNotThrow(() => require('../src/db'));
   }
 });
 

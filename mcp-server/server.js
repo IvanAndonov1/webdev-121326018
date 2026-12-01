@@ -2,8 +2,6 @@
 const readline = require('node:readline');
 const fs = require('node:fs');
 const path = require('node:path');
-const groupsService = require('../src/services/groups');
-const sessionsService = require('../src/services/sessions');
 
 const lectures = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'lectures.json'), 'utf8')
@@ -161,6 +159,7 @@ async function callTool(id, name, args = {}) {
       const userId = resolveUserId(args.token);
       if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
+        const groupsService = require('../src/services/groups');
         const groups = await groupsService.getUserGroups(userId);
         return toolResponse(id, JSON.stringify(groups));
       } catch (error) {
@@ -172,6 +171,7 @@ async function callTool(id, name, args = {}) {
       const userId = resolveUserId(args.token);
       if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
+        const groupsService = require('../src/services/groups');
         const membership = await groupsService.joinGroup(userId, args.groupId);
         return toolResponse(id, JSON.stringify(membership));
       } catch (error) {
@@ -183,6 +183,7 @@ async function callTool(id, name, args = {}) {
       const userId = resolveUserId(args.token);
       if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
+        const sessionsService = require('../src/services/sessions');
         const sessions = await sessionsService.getUpcomingSessions(userId, args.groupId);
         return toolResponse(id, JSON.stringify(sessions));
       } catch (error) {
@@ -194,6 +195,7 @@ async function callTool(id, name, args = {}) {
       const userId = resolveUserId(args.token);
       if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
+        const sessionsService = require('../src/services/sessions');
         const session = await sessionsService.scheduleSession(userId, args.groupId, {
           title: args.title,
           location: args.location,

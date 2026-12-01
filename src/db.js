@@ -3,7 +3,10 @@ const path = require('node:path');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
 
-const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/studysync';
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error('DATABASE_URL must be set to a PostgreSQL connection URL.');
+}
 const pool = new Pool({ connectionString });
 
 const BCRYPT_ROUNDS = 12;
@@ -60,7 +63,7 @@ async function initializeDatabase() {
 }
 
 async function resetDatabase() {
-  const databaseName = connectionString.split('?')[0].split('/').pop();
+  const databaseName = getDatabaseName(connectionString);
   const isDedicatedTestDatabase = isDedicatedTestDatabaseName(databaseName);
   if (!isDedicatedTestDatabase) {
     throw new Error('Destructive database reset is only allowed for a dedicated test database.');
@@ -68,14 +71,23 @@ async function resetDatabase() {
   await pool.query('TRUNCATE TABLE study_sessions, group_memberships, study_groups, courses, users RESTART IDENTITY CASCADE');
 }
 
-function isDedicatedTestDatabaseName(databaseName) {
-  return (
-    process.env.NODE_ENV === 'test'
-    && (
-      String(databaseName).toLowerCase().includes('test')
-      || process.env.STUDYSYNC_TEST_DATABASE === '1'
-    )
-  );
+function getDatabaseName(databaseUrl) {
+  return decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\/+/, ''));
+}
+
+function isDedicatedTestDatabaseName(databaseName, databaseUrl = connectionString) {
+  if (process.env.NODE_ENV !== 'test' || !String(databaseName).toLowerCase().includes('test')) {
+    return false;
+  }
+  try {
+    const url = new URL(databaseUrl);
+    const host = url.hostname.toLowerCase();
+    const localHost = ['localhost', '127.0.0.1', '::1'].includes(host);
+    const configuredDatabase = getDatabaseName(databaseUrl);
+    return localHost && configuredDatabase === databaseName;
+  } catch {
+    return false;
+  }
 }
 
 async function seedDevelopmentData() {

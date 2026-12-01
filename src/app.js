@@ -6,6 +6,7 @@ const groupsService = require('./services/groups');
 const sessionsService = require('./services/sessions');
 const modelService = require('./services/model');
 const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('./errors');
+const { validateSessionSecret } = require('./config');
 
 function safeNextDestination(value) {
   if (typeof value !== 'string') return '/study-groups';
@@ -28,15 +29,7 @@ function sendDomainError(res, error) {
 }
 
 function getSessionSecret() {
-  if (process.env.NODE_ENV === 'production') {
-    const secret = process.env.SESSION_SECRET || '';
-    if (!secret || secret === 'development-secret' || secret.length < 32) {
-      throw new Error('SESSION_SECRET must be set to a secure value in production.');
-    }
-    return secret;
-  }
-
-  return process.env.SESSION_SECRET || 'study-sync-dev-secret';
+  return validateSessionSecret(process.env.SESSION_SECRET);
 }
 
 function isSecureCookie() {
