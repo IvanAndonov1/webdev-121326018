@@ -2,6 +2,7 @@
 const readline = require('node:readline');
 const fs = require('node:fs');
 const path = require('node:path');
+const { ConflictError, ForbiddenError, NotFoundError, ValidationError } = require('../src/errors');
 
 const lectures = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'lectures.json'), 'utf8')
@@ -98,6 +99,16 @@ function toolResponse(id, text, isError = false) {
 }
 
 
+function projectToolError(id, error) {
+  if (error instanceof ConflictError || error instanceof ForbiddenError
+    || error instanceof NotFoundError || error instanceof ValidationError) {
+    return toolResponse(id, error.message, true);
+  }
+  console.error('StudySync MCP tool failed.');
+  return toolResponse(id, 'Unable to complete the StudySync request.', true);
+}
+
+
 function rpcError(id, code, message) {
   return {
     jsonrpc: '2.0',
@@ -163,7 +174,7 @@ async function callTool(id, name, args = {}) {
         const groups = await groupsService.getUserGroups(userId);
         return toolResponse(id, JSON.stringify(groups));
       } catch (error) {
-        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+        return projectToolError(id, error);
       }
     }
 
@@ -175,7 +186,7 @@ async function callTool(id, name, args = {}) {
         const membership = await groupsService.joinGroup(userId, args.groupId);
         return toolResponse(id, JSON.stringify(membership));
       } catch (error) {
-        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+        return projectToolError(id, error);
       }
     }
 
@@ -187,7 +198,7 @@ async function callTool(id, name, args = {}) {
         const sessions = await sessionsService.getUpcomingSessions(userId, args.groupId);
         return toolResponse(id, JSON.stringify(sessions));
       } catch (error) {
-        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+        return projectToolError(id, error);
       }
     }
 
@@ -204,12 +215,12 @@ async function callTool(id, name, args = {}) {
         });
         return toolResponse(id, JSON.stringify(session));
       } catch (error) {
-        return toolResponse(id, `StudySync request failed: ${error.message}`, true);
+        return projectToolError(id, error);
       }
     }
 
     default:
-        return rpcError(id, -32602, `Unknown tool: ${name}`);
+        return rpcError(id, -32602, 'Unknown tool.');
   }
 }
 
@@ -253,7 +264,7 @@ async function handle(message) {
         return rpcError(
         message.id,
         -32601,
-        `Unknown method: ${message.method}`
+        'Unknown method.'
         );
     }
 
@@ -271,18 +282,12 @@ const rl = readline.createInterface({
 rl.on('line', async (line) => {
   try {
     const message = JSON.parse(line);
-    if (message && typeof message.method === 'string') {
-      const toolName = message.method === 'tools/call' && message.params?.name
-        ? ` tool=${String(message.params.name).slice(0, 80)}`
-        : '';
-      console.error(`JSON-RPC method=${message.method}${toolName}`);
-    }
     const response = await handle(message);
 
     if (response !== null) {
       send(response);
     }
-  } catch (error) {
-    console.error(`Error processing message: ${error.message}`);
+  } catch {
+    console.error('Unable to process MCP message.');
   }
 });
