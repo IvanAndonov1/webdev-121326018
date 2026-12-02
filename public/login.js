@@ -36,7 +36,7 @@ form.addEventListener('submit', async (event) => {
     window.location.assign(response.url);
   } catch (error) {
     message.className = 'status error-box';
-    message.textContent = error.message || 'Sign-in is unavailable. Please try again.';
+    message.textContent = (error instanceof TypeError ? '' : error.message) || 'Sign-in is unavailable. Please try again.';
     submitButton.disabled = false;
   }
 });

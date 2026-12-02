@@ -60,6 +60,10 @@ async function loadSessions(groupId) {
     sessionsLoading.hidden = true;
 
     if (sessions.length === 0) {
+      const group = groups.find((item) => String(item.id) === String(groupId));
+      sessionsEmpty.textContent = group?.is_owner
+        ? 'No upcoming sessions for this group yet. Use the form to schedule one.'
+        : 'No upcoming sessions for this group yet. Ask the group owner about scheduling one.';
       sessionsEmpty.hidden = false;
       return;
     }
@@ -95,7 +99,8 @@ async function loadSessions(groupId) {
     });
   } catch (error) {
     sessionsLoading.hidden = true;
-    showStatus(sessionsError, error.message || 'Sessions could not be loaded. Please try again.', 'error-box');
+    const message = error instanceof TypeError ? '' : error.message;
+    showStatus(sessionsError, message || 'Sessions could not be loaded. Please try again.', 'error-box');
   }
 }
 
@@ -129,7 +134,7 @@ async function cancelSession(studySession) {
     showStatus(sessionStatus, 'Session cancelled.', 'success');
     await loadSessions(groupSelect.value);
   } catch (error) {
-    showStatus(sessionStatus, error.message || 'Unable to cancel this session.', 'error-box');
+    showStatus(sessionStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to cancel this session.', 'error-box');
   }
 }
 
@@ -156,7 +161,7 @@ async function loadGroups() {
     await loadSessions(groupSelect.value);
   } catch (error) {
     groupsLoading.hidden = true;
-    showStatus(groupsError, error.message || 'Your study groups could not be loaded. Please try again.', 'error-box');
+    showStatus(groupsError, (error instanceof TypeError ? '' : error.message) || 'Your study groups could not be loaded. Please try again.', 'error-box');
   }
 }
 
@@ -201,7 +206,7 @@ sessionForm.addEventListener('submit', async (event) => {
     showStatus(sessionStatus, sessionId ? 'Session updated.' : 'Session scheduled.', 'success');
     await loadSessions(groupSelect.value);
   } catch (error) {
-    showStatus(sessionStatus, error.message || 'Unable to save the session. Please try again.', 'error-box');
+    showStatus(sessionStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to save the session. Please try again.', 'error-box');
   } finally {
     sessionSubmit.disabled = false;
   }

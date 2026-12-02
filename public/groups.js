@@ -59,7 +59,7 @@ async function loadCourses() {
     if (!courses.length) showStatus(groupStatus, 'No courses are available yet.', 'error-box');
   } catch (error) {
     groupSubmit.disabled = true;
-    showStatus(groupStatus, error.message || 'Courses could not be loaded. Please try again.', 'error-box');
+    showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Courses could not be loaded. Please try again.', 'error-box');
   }
 }
 
@@ -83,7 +83,7 @@ async function removeGroup(group) {
     showStatus(groupStatus, `${group.name} was deleted.`, 'success');
     await loadGroups();
   } catch (error) {
-    showStatus(groupStatus, error.message || 'Unable to delete this group.', 'error-box');
+    showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to delete this group.', 'error-box');
   }
 }
 
@@ -94,7 +94,7 @@ async function joinGroup(group) {
     showStatus(groupStatus, `Joined ${group.name}.`, 'success');
     await loadGroups();
   } catch (error) {
-    showStatus(groupStatus, error.message || 'Unable to join this group.', 'error-box');
+    showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to join this group.', 'error-box');
   }
 }
 
@@ -157,7 +157,7 @@ async function loadGroups() {
     groupsLoading.hidden = true;
   } catch (error) {
     groupsLoading.hidden = true;
-    groupsError.textContent = error.message || 'Study groups could not be loaded. Please try again.';
+    groupsError.textContent = (error instanceof TypeError ? '' : error.message) || 'Study groups could not be loaded. Please try again.';
     groupsError.hidden = false;
   }
 }
@@ -187,7 +187,7 @@ groupForm.addEventListener('submit', async (event) => {
     showStatus(groupStatus, groupId ? `${name} was updated.` : `${name} was created.`, 'success');
     await loadGroups();
   } catch (error) {
-    showStatus(groupStatus, error.message || 'Unable to save the group. Please try again.', 'error-box');
+    showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to save the group. Please try again.', 'error-box');
   } finally {
     groupSubmit.disabled = !groupForm.dataset.groupId && !courseSelect.value;
   }
@@ -228,7 +228,7 @@ suggestionForm.addEventListener('submit', async (event) => {
     });
     suggestionsOutput.append(heading, list);
   } catch (error) {
-    suggestionsOutput.textContent = error.message || 'Suggestions are unavailable. Manual planning still works.';
+    suggestionsOutput.textContent = (error instanceof TypeError ? '' : error.message) || 'Suggestions are unavailable. Manual planning still works.';
   } finally {
     suggestionSubmit.disabled = false;
   }

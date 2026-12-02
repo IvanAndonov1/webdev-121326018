@@ -36,3 +36,7 @@ The 2026-12-01 corrective review session moved database initialization behind th
 ## Pricing Reference
 
 No model pricing was used during the Exercise 2 remediation session. The earlier Gemini CLI entry is retained as historical usage only.
+
+## 2026-12-02 · Exercise 4 finalization
+
+Codex reviewed the existing screenshots and frontend, ran lightweight checks with stubbed browser APIs and an HTML parser, and updated the UI and readiness evidence. Tool-reported token counts, credits, and cost are unavailable for this session.
