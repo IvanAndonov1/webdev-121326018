@@ -50,6 +50,30 @@ test('AUD-03 only same-origin browser forms may reach password verification', as
   assert.equal(lookup.mock.callCount(), 1);
 });
 
+test('login rejects cross-site metadata and invalid referers before checking credentials', async (t) => {
+  const lookup = t.mock.method(db, 'getUserByEmail', async () => null);
+  t.mock.method(db, 'verifyPassword', async () => false);
+  const originalBaseUrl = process.env.PUBLIC_BASE_URL;
+  process.env.PUBLIC_BASE_URL = 'https://studysync.invalid';
+  t.after(() => {
+    if (originalBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = originalBaseUrl;
+  });
+
+  const app = createApp();
+  const body = { email: 'student@example.invalid', password: 'synthetic-password' };
+  const submit = (headers) => invokePost(app, '/login', {
+    headers, body, contentType: 'application/x-www-form-urlencoded',
+  });
+
+  assert.equal((await submit({ 'sec-fetch-site': 'cross-site', origin: 'https://studysync.invalid' })).status, 403);
+  assert.equal((await submit({ referer: 'invalid referer' })).status, 403);
+  assert.equal((await submit({ referer: 'https://other.invalid/login' })).status, 403);
+  assert.equal(lookup.mock.callCount(), 0);
+  assert.equal((await submit({ referer: 'https://studysync.invalid/login' })).status, 401);
+  assert.equal(lookup.mock.callCount(), 1);
+});
+
 test('AUD-04 password verification does equivalent work for unknown and Google-only users', async (t) => {
   const localHash = 'synthetic-existing-hash';
   t.mock.method(db, 'getUserByEmail', async (email) => {

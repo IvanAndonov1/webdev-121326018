@@ -410,7 +410,8 @@ test('production session security and guard helpers are enforced', () => {
   } finally {
     process.env.NODE_ENV = originalNodeEnv;
     process.env.SESSION_SECRET = originalSecret;
-    process.env.PUBLIC_BASE_URL = originalBaseUrl;
+    if (originalBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = originalBaseUrl;
   }
 });
 
@@ -420,16 +421,32 @@ test('login and logout error branches are handled safely', async () => {
   const logoutRoute = app._router.stack.find((layer) => layer.route && layer.route.path === '/logout' && layer.route.methods.post);
   const logoutHandler = logoutRoute.route.stack[0].handle;
 
+  const loginOrigin = new URL(process.env.PUBLIC_BASE_URL || 'http://studysync.invalid');
+  const loginHeaders = {
+    host: loginOrigin.host,
+    origin: loginOrigin.origin,
+    'sec-fetch-site': 'same-origin',
+    'content-type': 'application/json',
+  };
+  const sameOriginLoginRequest = {
+    protocol: loginOrigin.protocol.slice(0, -1),
+    ip: '127.0.0.1',
+    get: (name) => loginHeaders[name.toLowerCase()],
+    is: (type) => type === loginHeaders['content-type'] ? type : false,
+    body: { email: 'demo@studysync.local', password: 'demo123' },
+  };
+
   const regenerateErrorRes = {
     status(code) { this.code = code; return this; },
     json(payload) { this.payload = payload; return this; },
   };
   await loginHandler(
     {
-      body: { email: 'demo@studysync.local', password: 'demo123' },
+      ...sameOriginLoginRequest,
       session: { regenerate: (callback) => callback(new Error('regenerate failed')) },
     },
     regenerateErrorRes,
+    assert.ifError,
   );
   assert.equal(regenerateErrorRes.code, 500);
   assert.equal(regenerateErrorRes.payload.error, 'Unable to start a secure session.');
@@ -441,13 +458,14 @@ test('login and logout error branches are handled safely', async () => {
   };
   await loginHandler(
     {
-      body: { email: 'demo@studysync.local', password: 'demo123' },
+      ...sameOriginLoginRequest,
       session: {
         regenerate(callback) { callback(null); },
         save(callback) { callback(new Error('save failed')); },
       },
     },
     saveErrorRes,
+    assert.ifError,
   );
   assert.equal(saveErrorRes.code, 500);
   assert.equal(saveErrorRes.payload.error, 'Unable to save the session.');
