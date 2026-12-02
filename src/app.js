@@ -19,6 +19,7 @@ const DUMMY_PASSWORD_HASH = '$2b$12$B4v42tbhArnQAjR1ac/ENegjTCCwRaVAfmlajlIY.uQY
 
 const GoogleSessionStore = connectPgSimple(session);
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const PUBLIC_ASSETS = new Set(['/styles.css', '/login.js', '/groups.js', '/sessions.js']);
 
 function safeNextDestination(value) {
   if (typeof value !== 'string') return '/study-groups';
@@ -390,7 +391,11 @@ function createApp({
     }
   }));
 
-  app.use(express.static(publicDir));
+  const servePublicAsset = express.static(publicDir);
+  app.use((req, res, next) => {
+    if (!PUBLIC_ASSETS.has(req.path)) return next();
+    return servePublicAsset(req, res, next);
+  });
 
   app.get('/api/courses', requireApiAuth, async (req, res) => {
     try {
