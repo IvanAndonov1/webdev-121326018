@@ -5,9 +5,9 @@ const { Pool } = require('pg');
 const safeUrl = 'postgresql://127.0.0.1:5432/studysync_test';
 const conflictingHost = safeUrl + '?host=database.invalid';
 
-function loadDb(t, connectionString) {
+function loadDb(t, connectionString, nodeEnv = 'test') {
   const previousEnvironment = process.env;
-  process.env = { NODE_ENV: 'test', DATABASE_URL: connectionString };
+  process.env = { NODE_ENV: nodeEnv, DATABASE_URL: connectionString };
   t.after(() => { process.env = previousEnvironment; });
   const modulePath = require.resolve('../src/db');
   delete require.cache[modulePath];
@@ -128,4 +128,18 @@ test('AUD-01 rejects a driver port override when the local URL omits its port', 
   assert.equal(db.isDedicatedTestDatabaseName('studysync_test', 'postgresql://127.0.0.1/studysync_test'), false);
   assert.equal(db.isDedicatedTestDatabaseName('studysync_test', safeUrl), true);
   assert.equal(db.isDedicatedTestDatabaseName('studysync_test', 'postgresql://127.0.0.1:0/studysync_test'), false);
+});
+
+test('AUD-02 direct production database imports require verified TLS before constructing a pool', async (t) => {
+  const productionUrl = 'postgresql://database.invalid/studysync';
+
+  await t.test('rejects a URL without TLS at import', (check) => {
+    assert.throws(() => loadDb(check, productionUrl, 'production'), /DATABASE_URL.*require TLS/);
+  });
+  await t.test('accepts verified TLS without connecting', (check) => {
+    const verifiedUrl = productionUrl + '?sslmode=verify-full';
+    const db = loadDb(check, verifiedUrl, 'production');
+    assert.equal(db.pool.options.connectionString, verifiedUrl);
+    assert.equal(db.pool.totalCount, 0);
+  });
 });
