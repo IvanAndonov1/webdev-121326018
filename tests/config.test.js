@@ -156,3 +156,44 @@ test('configuration validates environment, port, and public origin', () => {
     publicBaseUrl: 'https://studysync.example.test',
   });
 });
+
+test('AUD-02 rejects duplicate and contradictory production TLS settings', async (t) => {
+  for (const query of [
+    'sslmode=require&sslmode=require',
+    'sslmode=verify-full&sslmode=disable',
+    'sslmode=require&ssl=false',
+    'sslmode=require&ssl=no-verify',
+    'sslmode=require&sslnegotiation=postgres&sslnegotiation=direct',
+  ]) {
+    await t.test(query, () => {
+      assert.throws(
+        () => validateDatabaseUrl('postgresql://db.example.invalid/studysync?' + query, 'production'),
+        /DATABASE_URL/,
+      );
+    });
+  }
+});
+
+test('AUD-02 rejects production TLS without certificate or hostname verification', async (t) => {
+  for (const query of ['sslmode=require&uselibpqcompat=true', 'sslmode=verify-ca&uselibpqcompat=true']) {
+    await t.test(query, () => {
+      assert.throws(
+        () => validateDatabaseUrl('postgresql://db.example.invalid/studysync?' + query, 'production'),
+        /DATABASE_URL/,
+      );
+    });
+  }
+});
+
+test('AUD-02 preserves documented secure production URL formats', () => {
+  for (const query of [
+    'sslmode=require',
+    'sslmode=require&channel_binding=require',
+    'sslmode=verify-ca',
+    'sslmode=verify-full',
+    'sslmode=verify-full&uselibpqcompat=true',
+  ]) {
+    const url = 'postgresql://db.example.invalid/studysync?' + query;
+    assert.equal(validateDatabaseUrl(url, 'production'), url);
+  }
+});
