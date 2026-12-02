@@ -100,3 +100,36 @@ test('AUD-04 account and client request budgets stop verification before account
   clock.mock.mockImplementation(() => 15 * 60 * 1000);
   assert.equal((await attempt('student@example.invalid', '192.0.2.20')).status, 401);
 });
+
+test('AUD-05 model budget limits a user and all users before provider dispatch', async (t) => {
+  const priorKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'synthetic-provider-key';
+  t.after(() => {
+    if (priorKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = priorKey;
+  });
+  const model = require('../src/services/model');
+  const provider = t.mock.method(model, 'generateStudySuggestions', async () => ({
+    suggestions: ['Synthetic suggestion'], source: 'model', fallback: false,
+  }));
+  const clock = t.mock.method(Date, 'now', () => 0);
+  const app = createApp();
+  const request = (id) => invokePost(app, '/api/model/suggestions', {
+    session: { user: { id } }, body: { topic: 'graphs' },
+  });
+
+  for (let user = 1; user <= 12; user++) {
+    for (let index = 0; index < 10; index++) {
+      assert.equal((await request(user)).body.fallback, false);
+    }
+    const limited = await request(user);
+    assert.equal(limited.status, 200);
+    assert.equal(limited.body.fallback, true);
+  }
+  assert.equal((await request(13)).body.fallback, true);
+  assert.equal(provider.mock.callCount(), 120);
+
+  clock.mock.mockImplementation(() => 60_000);
+  assert.equal((await request(1)).body.fallback, false);
+  assert.equal(provider.mock.callCount(), 121);
+});
