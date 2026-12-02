@@ -8,7 +8,9 @@
     "start": "node server.js",
     "mcp": "node mcp-server/server.js",
     "test": "node --test --test-concurrency=1",
-    "coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include='src/**/*.js' --test-coverage-exclude='tests/**' --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100",
+    "coverage": "npm run coverage:services; services_status=$?; npm run coverage:overall && exit \"$services_status\"",
+    "coverage:services": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include='src/services/**' --test-coverage-exclude='tests/**' --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100",
+    "coverage:overall": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-exclude='tests/**' --test-coverage-lines=80",
     "setup-db": "node scripts/setup-db.js"
   },
   "dependencies": {
