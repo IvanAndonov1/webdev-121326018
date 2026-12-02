@@ -133,3 +133,22 @@ test('AUD-05 model budget limits a user and all users before provider dispatch',
   assert.equal((await request(1)).body.fallback, false);
   assert.equal(provider.mock.callCount(), 121);
 });
+
+test('AUD-07 the public asset middleware only delegates approved asset paths', async (t) => {
+  const express = require('express');
+  const staticHandler = t.mock.fn((req, res) => res.send(req.path));
+  t.mock.method(express, 'static', () => staticHandler);
+  const app = createApp();
+  const healthIndex = app._router.stack.findIndex((layer) => layer.route?.path === '/health');
+  const serveAsset = app._router.stack[healthIndex + 1].handle;
+
+  function request(path) {
+    return new Promise((resolve) => serveAsset({ path }, { send: resolve }, () => resolve(null)));
+  }
+
+  assert.equal(await request('/unlisted-page.html'), null);
+  assert.equal(await request('/groups.html'), null);
+  assert.equal(await request('/sessions.html'), null);
+  assert.equal(await request('/styles.css'), '/styles.css');
+  assert.equal(staticHandler.mock.callCount(), 1);
+});
