@@ -50,6 +50,8 @@ Open [StudySync on Render](https://webdev-121326018.onrender.com) to view the si
 
 **How I checked:** automated tests cover retry-after-failure, readiness gating, unavailable-database startup, safe error responses, and sanitized diagnostic logs. A local Docker image reached `healthy` and returned `200 {"status":"ok","db":"ok"}` against only the dedicated local PostgreSQL test database. A separate local Docker container using an unreachable loopback PostgreSQL port remained running, logged a safe initialization diagnostic, returned `503 {"status":"error","db":"down"}`, and did not log its dummy connection credentials. These were the earlier local outage checks. The owner separately reported verifying Neon in production.
 
+The project owner reports that a Render rollback was manually tested and completed successfully. The observed rollback duration was 11.3 seconds, and the application was subsequently restored to the intended version. This is owner-reported production evidence; no Neon database restore rehearsal is claimed.
+
 ## 4. Four states of one screen
 
 Study Sessions has screenshot evidence for all four states. The empty and error captures show earlier copy. The current copy was verified with stubbed requests.
@@ -74,17 +76,41 @@ Additional UI verification on December 2, 2026: The project owner manually verif
 5. A user-triggered suggestion posts to `/api/model/suggestions`; the server then calls the configured provider.
 6. `/health` checks database initialization readiness and PostgreSQL with `SELECT 1`.
 
-No browser network waterfall, production latency, or cold-start duration has been measured.
+**Study Groups production waterfall (December 2, 2026)**
 
-**How I checked:** traced the browser scripts, Express routes, service calls, and data helpers. To measure the waterfall, record a browser Network trace with throttling and note the request start and completion times.
+Page: `https://webdev-121326018.onrender.com/study-groups`
+
+Measured after refreshing the authenticated Study Groups page:
+
+| Resource | Type | Start (ms) | Duration (ms) | End (ms) |
+|---|---|---:|---:|---:|
+| `/styles.css` | Stylesheet | 217 | 188 | 405 |
+| `/groups.js` | Script | 218 | 187 | 404 |
+| `/api/courses` | Fetch | 416 | 206 | 622 |
+| `/api/groups` | Fetch | 417 | 192 | 609 |
+
+The navigation recorded 5 requests including the document, 2 of them API requests. The browser document load event was 418ms, and the last recorded resource completion was 622ms. `/api/courses` and `/api/groups` started approximately 1ms apart and overlapped; no unnecessary sequential dependency was observed between these calls. Resource timing values are relative to navigation start. The 622ms completion is not a measured final visual paint.
+
+**Login page production waterfall (December 2, 2026)**
+
+| Resource | Start (ms) | Duration (ms) | End (ms) |
+|---|---:|---:|---:|
+| `/styles.css` | 248 | 134 | 382 |
+| `/login.js` | 249 | 134 | 383 |
+
+The navigation recorded 3 requests including the document and 0 API requests. The document load event was 391ms; the last recorded resource completion was 383ms.
+
+**How I checked:** traced the browser scripts, Express routes, service calls, and data helpers. The project owner used Chrome DevTools and the Performance API to record resource timing after refreshing the production pages. No cold-start measurement, full Core Web Vitals audit, or final visual paint measurement was performed.
 
 ## 6. Security basics checked
 
 - Configuration validation rejects insecure production database URLs, non-HTTPS public origins, and weak or placeholder session secrets.
 - Production sessions use the PostgreSQL `session` table created by migration 003; the session store does not silently create its table.
+- The project owner inspected the production `connect.sid` cookie in Chrome DevTools → Application → Cookies. `HttpOnly`, `Secure`, and `SameSite=Lax` were enabled. HttpOnly prevents ordinary page JavaScript from reading the session cookie; Secure restricts sending it to HTTPS connections; SameSite=Lax reduces cross-site request risks while permitting appropriate top-level navigation. The application source (`src/app.js`) specifies a one-hour `maxAge`; this is a source-code setting, not a separate browser timing measurement.
 - Google sign-in verifies session-bound state, PKCE, nonce, audience, and verified email. First-time linking to a local account requires successful local authentication, then an explicit Google-link flow; a verified email match alone cannot link an account.
-- Group editing/deletion and session scheduling authorization are enforced in services; group owners schedule sessions and members may view upcoming sessions.
+- Protected API requests without authentication return `401`. Group deletion, group editing, and session scheduling authorization are enforced in services; group owners schedule sessions and members may view upcoming sessions. Existing automated tests cover owner deletion and reject deletion by another authenticated user with `403`. Server-side ownership restrictions have been reviewed in the code and verified by automated tests. A separate live two-account deletion attempt was not performed because a second production test account was unavailable.
 - Generic client errors do not return stack traces or injected database connection details. Diagnostic logs omit exception messages, credentials, request data, and connection strings.
+- The owner manually ran `git log -p | grep -i -E "secret|password|token|api_key"` and reviewed the resulting matches. The manual Git-history search returned references to environment-variable names, example values, test fixtures, placeholder credentials, and historical code changes. No obvious real production credentials were identified in the reviewed output. This is not a guarantee that every possible secret format has been detected.
 - `.dockerignore` excludes local environment files, and the container runs as the non-root `node` user.
 - CI is configured for tests, coverage, MCP conformance, Exercise 2/3 checks, and Docker image builds. The owner reported verifying CI for the deployed revision.
 
@@ -94,10 +120,11 @@ No browser network waterfall, production latency, or cold-start duration has bee
 
 | Risk | Status | What remains |
 |---|---|---|
-| **High — database restore rehearsal** | Open | Render rollback was owner-verified. A Neon backup/restore rehearsal has no recorded evidence. |
+| **High — database restore rehearsal** | Open | The project owner reports a successful Render rollback in 11.3 seconds, followed by restoration to the intended application version. A Neon database backup/restore rehearsal remains unverified. |
 | **High — model data handling and billing** | Open | Confirm the active provider tier and data-handling settings. The owner verified model output. |
-| **Medium — browser and accessibility checks** | Partially verified | On December 2, 2026, the project owner completed a manual keyboard-only application workflow and confirmed visible keyboard focus. A Chrome DevTools audit on Study Groups and Study Sessions at 400px and 768px found no horizontal overflow, elements extending beyond the viewport, undersized visible touch targets, missing visible form labels, or low-contrast candidates. Remaining gaps: verify 380px and 1280px on all relevant pages, measure the approximately 100ms loading-feedback requirement, and complete any required screen-reader and comprehensive rendered contrast/touch-target checks. |
+| **Medium — browser and accessibility checks** | Partially verified | On December 2, 2026, the project owner completed a manual keyboard-only application workflow and confirmed visible keyboard focus. A Chrome DevTools audit on Study Groups and Study Sessions at 400px and 768px found no horizontal overflow, elements extending beyond the viewport, undersized visible touch targets, missing visible form labels, or low-contrast candidates. The Study Groups production request waterfall was measured; this does not establish a final visual paint or cold-start time. Remaining gaps: verify 380px and 1280px on all relevant pages, measure the approximately 100ms loading-feedback requirement, and complete any required screen-reader and comprehensive rendered contrast/touch-target checks. |
 | **Medium — UI implementation and evidence** | Open | The project owner manually confirmed that pages remain visually stable during loading. This does not constitute a numeric CLS measurement. The Sessions workspace still has no reserved footprint, so its loading-space reservation is not established. The screenshot showing the earlier Study Sessions error message still needs replacement with a capture of the current friendlier message. See [the checklist](docs/UI.md). |
+| **Medium — live two-account authorization check** | Open | Code review and automated tests cover unauthenticated `401` responses and ownership-based deletion, including rejection of another user's deletion attempt. A separate live two-account deletion test was not performed because a second production test account was unavailable. |
 | **Medium — local account onboarding** | Open | Google sign-in is the self-service path for new users. Local accounts require provisioning. |
 
 **How I checked:** compared supplied evidence, the owner’s verification summary, and the working-tree frontend against the Exercise 4 requirements.
