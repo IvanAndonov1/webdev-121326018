@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
-const { Pool } = require('pg');
+const { Client, Pool } = require('pg');
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -21,23 +21,33 @@ async function verifyPassword(password, hash) {
 }
 
 async function initializeDatabase(targetPool = pool) {
-  if (process.env.NODE_ENV === 'test') {
-    let databaseName;
-    try {
-      databaseName = getDatabaseName(connectionString);
-    } catch {
-      throw new Error('Database initialization in tests requires a dedicated local test database.');
-    }
-    if (!isDedicatedTestDatabaseName(databaseName, connectionString)) {
-      throw new Error('Database initialization in tests requires a dedicated local test database.');
-    }
-  }
+  if (process.env.NODE_ENV !== 'test') return applySchema(targetPool);
 
+  const errorMessage = 'Database initialization in tests requires a dedicated local test database.';
+  const target = getAuthorizedTestTarget(targetPool);
+  if (!target) throw new Error(errorMessage);
+  if (targetPool === pool) return applySchema(pool);
+
+  // An injected pool can contain clients opened before its options changed.
+  // Validate the checked-out client and use it for every statement.
+  const client = await targetPool.connect();
+  try {
+    if (!matchesDatabaseTarget(client.connectionParameters, target)) {
+      throw new Error(errorMessage);
+    }
+    await applySchema(targetPool, client);
+  } finally {
+    client.release();
+  }
+}
+
+async function applySchema(targetPool, pinnedClient) {
+  const queryTarget = pinnedClient || targetPool;
   const schemaPath = path.join(__dirname, '..', 'db', 'schema.sql');
   const schema = fs.readFileSync(schemaPath, 'utf8');
-  await targetPool.query(schema);
+  await queryTarget.query(schema);
 
-  await targetPool.query(`
+  await queryTarget.query(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       name VARCHAR(255) PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -50,13 +60,13 @@ async function initializeDatabase(targetPool = pool) {
     .sort();
 
   for (const name of migrationFiles) {
-    const applied = await targetPool.query(
+    const applied = await queryTarget.query(
       'SELECT 1 FROM schema_migrations WHERE name = $1',
       [name],
     );
     if (applied.rowCount > 0) continue;
 
-    const client = await targetPool.connect();
+    const client = pinnedClient || await targetPool.connect();
     try {
       await client.query('BEGIN');
       await client.query(fs.readFileSync(path.join(migrationsDir, name), 'utf8'));
@@ -69,37 +79,68 @@ async function initializeDatabase(targetPool = pool) {
       await client.query('ROLLBACK');
       throw error;
     } finally {
-      client.release();
+      if (!pinnedClient) client.release();
     }
   }
 }
 
 async function resetDatabase() {
-  const databaseName = getDatabaseName(connectionString);
-  const isDedicatedTestDatabase = isDedicatedTestDatabaseName(databaseName);
-  if (!isDedicatedTestDatabase) {
+  if (!getAuthorizedTestTarget(pool)) {
     throw new Error('Destructive database reset is only allowed for a dedicated test database.');
   }
   await pool.query('TRUNCATE TABLE study_sessions, group_memberships, study_groups, courses, users RESTART IDENTITY CASCADE');
 }
 
-function getDatabaseName(databaseUrl) {
-  return decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\/+/, ''));
+const TEST_DATABASE_NAME = 'studysync_test';
+const TEST_DATABASE_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+const TEST_TARGET_PARAMETERS = new Set(['host', 'hostaddr', 'port', 'database', 'dbname', 'service']);
+
+function matchesDatabaseTarget(actual, expected) {
+  return actual?.host?.toLowerCase() === expected.host
+    && actual.port === expected.port
+    && actual.database === expected.database;
+}
+
+function readTestDatabaseTarget(databaseUrl) {
+  if (process.env.NODE_ENV !== 'test') return null;
+  try {
+    const url = new URL(databaseUrl);
+    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    const port = Number(url.port || 5432);
+    const database = decodeURIComponent(url.pathname.slice(1));
+
+    // The reserved database name and an explicit loopback URL select the
+    // disposable test database. Names that merely contain "test" do not qualify.
+    if (!['postgres:', 'postgresql:'].includes(url.protocol)
+      || !TEST_DATABASE_HOSTS.has(host)
+      || database !== TEST_DATABASE_NAME
+      || port < 1 || port > 65535
+      || [...url.searchParams.keys()].some((key) => TEST_TARGET_PARAMETERS.has(key.toLowerCase()))) {
+      return null;
+    }
+
+    const target = { host, port, database };
+    const { connectionParameters } = new Client({ connectionString: databaseUrl });
+    return matchesDatabaseTarget(connectionParameters, target) ? target : null;
+  } catch {
+    return null;
+  }
+}
+
+function getAuthorizedTestTarget(targetPool) {
+  const target = readTestDatabaseTarget(connectionString);
+  if (!target || !(targetPool instanceof Pool) || targetPool.Client !== Client
+    || targetPool.options.connectionString !== connectionString) return null;
+  try {
+    const { connectionParameters } = new Client(targetPool.options);
+    return matchesDatabaseTarget(connectionParameters, target) ? target : null;
+  } catch {
+    return null;
+  }
 }
 
 function isDedicatedTestDatabaseName(databaseName, databaseUrl = connectionString) {
-  if (process.env.NODE_ENV !== 'test' || !String(databaseName).toLowerCase().includes('test')) {
-    return false;
-  }
-  try {
-    const url = new URL(databaseUrl);
-    const host = url.hostname.toLowerCase();
-    const localHost = ['localhost', '127.0.0.1', '::1'].includes(host);
-    const configuredDatabase = getDatabaseName(databaseUrl);
-    return localHost && configuredDatabase === databaseName;
-  } catch {
-    return false;
-  }
+  return readTestDatabaseTarget(databaseUrl)?.database === databaseName && databaseName === TEST_DATABASE_NAME;
 }
 
 async function seedDevelopmentData() {
