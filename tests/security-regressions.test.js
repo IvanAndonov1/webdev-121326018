@@ -152,3 +152,23 @@ test('AUD-07 the public asset middleware only delegates approved asset paths', a
   assert.equal(await request('/styles.css'), '/styles.css');
   assert.equal(staticHandler.mock.callCount(), 1);
 });
+
+test('AUD-10 failed rollback discards the client and preserves the transaction error', async (t) => {
+  const operationError = new Error('synthetic transaction failure');
+  const rollbackError = new Error('synthetic rollback failure');
+  const release = t.mock.fn();
+  t.mock.method(db.pool, 'connect', async () => ({
+    release,
+    async query(statement) {
+      if (statement === 'BEGIN') return;
+      if (statement === 'ROLLBACK') throw rollbackError;
+      throw operationError;
+    },
+  }));
+
+  const [result] = await Promise.allSettled([db.joinGroup(1, 1)]);
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(release.mock.calls[0].arguments[0], rollbackError);
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.reason, operationError);
+});
