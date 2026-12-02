@@ -2,11 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
 const { Client, Pool } = require('pg');
+const { validateDatabaseUrl } = require('./config');
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error('DATABASE_URL must be set to a PostgreSQL connection URL.');
 }
+if (process.env.NODE_ENV === 'production') validateDatabaseUrl(connectionString, 'production');
 const pool = new Pool({ connectionString });
 
 const BCRYPT_ROUNDS = 12;

@@ -197,3 +197,26 @@ test('AUD-02 preserves documented secure production URL formats', () => {
     assert.equal(validateDatabaseUrl(url, 'production'), url);
   }
 });
+
+test('AUD-02 rejects a production URL with an effective local or socket host', () => {
+  for (const host of ['127.0.0.1', '%2Ftmp']) {
+    assert.throws(
+      () => validateDatabaseUrl('postgresql://db.example.invalid/studysync?sslmode=verify-full&host=' + host, 'production'),
+      /DATABASE_URL.*local database/,
+    );
+  }
+});
+
+test('AUD-02 rejects globally disabled certificate verification', () => {
+  const priorSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  try {
+    assert.throws(
+      () => validateDatabaseUrl('postgresql://db.example.invalid/studysync?sslmode=verify-full', 'production'),
+      /DATABASE_URL.*certificate and hostname verification/,
+    );
+  } finally {
+    if (priorSetting === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = priorSetting;
+  }
+});

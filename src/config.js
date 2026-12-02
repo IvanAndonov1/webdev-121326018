@@ -1,6 +1,11 @@
+const { Client } = require('pg');
+
 const DEFAULT_PORT = 3000;
 const VALID_ENVIRONMENTS = new Set(['development', 'test', 'production']);
 const SECURE_SSL_MODES = new Set(['require', 'verify-ca', 'verify-full']);
+const TLS_PARAMETERS = [
+  'ssl', 'sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'sslnegotiation', 'uselibpqcompat',
+];
 
 function configurationError(name, message) {
   const error = new Error(`${name} ${message}`);
@@ -40,16 +45,39 @@ function validateDatabaseUrl(value, environment) {
     throw configurationError('DATABASE_URL', 'must include a PostgreSQL scheme, host, and database name.');
   }
 
-  if (environment === 'production') {
-    if (isLocalDatabaseHost(url.hostname)) {
-      throw configurationError('DATABASE_URL', 'must not point to a local database in production.');
-    }
-    if (!SECURE_SSL_MODES.has(url.searchParams.get('sslmode'))) {
-      throw configurationError('DATABASE_URL', 'must require TLS in production (for example, sslmode=require).');
-    }
-  }
+  if (environment === 'production') validateProductionDatabase(url, value);
 
   return value;
+}
+
+function validateProductionDatabase(url, connectionString) {
+  if (isLocalDatabaseHost(url.hostname)) {
+    throw configurationError('DATABASE_URL', 'must not point to a local database in production.');
+  }
+
+  const parameters = url.searchParams;
+  if (parameters.has('ssl') || TLS_PARAMETERS.some((key) => parameters.getAll(key).length > 1)) {
+    throw configurationError('DATABASE_URL', 'must not contain conflicting or duplicate TLS settings.');
+  }
+  if (!SECURE_SSL_MODES.has(parameters.get('sslmode'))) {
+    throw configurationError('DATABASE_URL', 'must require TLS in production (for example, sslmode=require).');
+  }
+
+  let effective;
+  try {
+    ({ connectionParameters: effective } = new Client({ connectionString }));
+  } catch {
+    throw configurationError('DATABASE_URL', 'must contain valid PostgreSQL connection settings.');
+  }
+
+  if (effective.isDomainSocket || isLocalDatabaseHost(effective.host)) {
+    throw configurationError('DATABASE_URL', 'must not point to a local database in production.');
+  }
+  const { ssl } = effective;
+  if (!ssl || ssl.rejectUnauthorized === false || ssl.checkServerIdentity
+    || process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+    throw configurationError('DATABASE_URL', 'must require TLS with certificate and hostname verification in production.');
+  }
 }
 
 function isLocalDatabaseHost(hostname) {
