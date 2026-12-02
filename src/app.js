@@ -151,6 +151,8 @@ function createApp({
   const app = express();
   const reserveLoginAccount = createRequestBudget(10, LOGIN_WINDOW_MS);
   const reserveLoginClient = createRequestBudget(40, LOGIN_WINDOW_MS);
+  const reserveModelUser = createRequestBudget(10, 60_000);
+  const reserveModelGlobal = createRequestBudget(120, 60_000);
   const publicDir = path.join(__dirname, '..', 'public');
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
   const sessionStore = providedSessionStore || (
@@ -501,6 +503,14 @@ function createApp({
   });
 
   app.post('/api/model/suggestions', requireApiAuth, asyncRoute(async (req, res) => {
+    if (process.env.GEMINI_API_KEY) {
+      const releaseUserRequest = reserveModelUser(req.session.user.id);
+      if (!releaseUserRequest || !reserveModelGlobal('all')) {
+        releaseUserRequest?.();
+        return res.json({ suggestions: [...modelService.FALLBACK], source: 'fallback', fallback: true });
+      }
+    }
+
     const result = await modelService.generateStudySuggestions({
       topic: req.body?.topic,
       goal: req.body?.goal,
