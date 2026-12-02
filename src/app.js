@@ -11,6 +11,11 @@ const googleAuthService = require('./services/google-auth');
 const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('./errors');
 const { validateSessionSecret } = require('./config');
 const { logUnexpectedError } = require('./logging');
+const { createRequestBudget } = require('./request-budget');
+
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+// A cost-12 hash for unknown and provider-only accounts. Its result is never accepted.
+const DUMMY_PASSWORD_HASH = '$2b$12$B4v42tbhArnQAjR1ac/ENegjTCCwRaVAfmlajlIY.uQYfv0z6LfQu';
 
 const GoogleSessionStore = connectPgSimple(session);
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -144,6 +149,8 @@ function createApp({
   isDatabaseInitialized = () => true,
 } = {}) {
   const app = express();
+  const reserveLoginAccount = createRequestBudget(10, LOGIN_WINDOW_MS);
+  const reserveLoginClient = createRequestBudget(40, LOGIN_WINDOW_MS);
   const publicDir = path.join(__dirname, '..', 'public');
   if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
   const sessionStore = providedSessionStore || (
@@ -305,14 +312,23 @@ function createApp({
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const user = await db.getUserByEmail(email);
-    const passwordMatches = user
-      ? await db.verifyPassword(password, user.password_hash)
-      : false;
+    const releaseAccountAttempt = reserveLoginAccount(email);
+    const releaseClientAttempt = releaseAccountAttempt && reserveLoginClient(req.ip);
+    if (!releaseClientAttempt) {
+      releaseAccountAttempt?.();
+      res.set('Retry-After', String(Math.ceil((LOGIN_WINDOW_MS - Date.now() % LOGIN_WINDOW_MS) / 1000)));
+      return res.status(429).json({ error: 'Too many sign-in attempts. Try again later.' });
+    }
 
-    if (!passwordMatches) {
+    const user = await db.getUserByEmail(email);
+    const passwordHash = user?.password_hash;
+    const passwordMatches = await db.verifyPassword(password, passwordHash || DUMMY_PASSWORD_HASH);
+    if (!passwordHash || !passwordMatches) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
+
+    releaseAccountAttempt();
+    releaseClientAttempt();
 
     req.session.regenerate((regenerateError) => {
       if (regenerateError) {
