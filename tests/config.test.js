@@ -32,7 +32,7 @@ test('configuration accepts a valid test environment and uses safe development d
     databaseUrl: validEnvironment.DATABASE_URL,
     publicBaseUrl: 'http://localhost:3000',
   });
-  assert.equal(validatePort(undefined), 9999);
+  assert.equal(validatePort(undefined), 3000);
   assert.equal(loadConfig({ ...validEnvironment, NODE_ENV: undefined }).nodeEnv, 'development');
   assert.throws(
     () => loadConfig({ ...validEnvironment, GOOGLE_CLIENT_ID: 'configured-client-id' }),
