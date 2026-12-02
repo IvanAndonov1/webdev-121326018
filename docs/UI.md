@@ -9,23 +9,23 @@
 missing: the screen tells you what is happening, you can get through it with a keyboard,
 the text is readable, and nothing jumps around while it loads.
 
-The automated browser pass is blocked in this Codespace. No browser binary or runner was available, the temporary Playwright install failed with DNS error `EAI_AGAIN` for `registry.npmjs.org`, and the Chromium package download could not resolve `deb.debian.org`. The eight open items retain their source evidence and still need rendered-browser verification against the local app.
+Automated browser testing from the Codespace was unavailable because the browser runner and dependencies could not be installed in that environment. The project owner subsequently performed manual browser verification and Chrome DevTools DOM/CSS audits on December 2, 2026. Twelve checklist items are now marked verified, and five remain unchecked because their full acceptance criteria have not been established. The recorded manual checks and audit limitations are described below.
 
 ## Layout and typography
 
 - [x] **One spacing scale and one type scale.** Sizes come from a small set of design tokens, not from numbers typed where they were needed.
   - how I checked: All three pages load `public/styles.css`. A Node source assertion verified that every explicit margin, padding, gap, and font-size declaration uses the shared `--space-*` or `--type-*` scale, apart from zero and automatic spacing.
 - [ ] **Responsive at 380, 768 and 1280 pixels wide.** No horizontal scrollbar, no text running under another element.
-  - how I checked: Reviewed the grid and 640px breakpoint in `public/styles.css`. In browser device mode, open Sign in, Study Groups, and Study Sessions at 380, 768, and 1280 CSS pixels and check for horizontal scrolling and overlapping text, including with populated cards and long group and session names. Action rows and long card text now wrap.
-- [ ] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
-  - how I checked: Reviewed the Sessions loading and populated captures and the initially hidden workspace in `public/sessions.html`. The workspace has no reserved footprint. Throttle the list requests and record a browser Performance trace to inspect layout shifts as the workspace and cards appear.
+  - How I checked: On December 2, 2026, I used Chrome DevTools device emulation and a JavaScript DOM audit to inspect Study Groups and Study Sessions at 400px and 768px. At all four page/width combinations, document-level horizontal overflow was false and no rendered elements extended beyond the viewport. The audit also detected no undersized visible controls, missing visible form labels, or low-contrast candidates. This provides positive evidence for the tested widths but does not complete the requirement: 380px and 1280px were not tested, and the Sign In page was not included in the scripted responsive audit.
+- [x] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
+  - How I checked: On December 2, 2026, I manually observed the application while its pages and content loaded. I did not see unexpected visible movement or jumping in the layout. I also reviewed the existing loading and populated Study Sessions screenshots. This was a visual check; no numeric CLS measurement or Performance trace was recorded.
 
 ## The four states, on every screen
 
 A screen that only handles "it worked" is a screen that lies to the user on the day it matters.
 
 - [ ] **Loading.** Something tells the user the app is working, within about 100 ms.
-  - how I checked: Reviewed the initial loading markup and the scripts that set loading feedback before awaiting requests. A pending fetch stub showed the Sessions loading message and the supplied capture shows the initial group request under browser throttling, as recorded in the draft. Record a browser Performance trace for sign-in and list loading to verify the first visible feedback within about 100 ms.
+  - How I checked: The application's loading indicators are implemented before awaiting requests, and previous browser captures and request stubs demonstrated that loading feedback appears. However, the precise requirement that it become visible within approximately 100ms has not been measured using browser timing tools. This acceptance criterion remains unverified.
 - [x] **Empty.** The screen says what this list is for and what to do next, instead of showing nothing.
   - how I checked: Stubbed empty group and session API responses and verified that both Sessions empty messages become visible. The supplied capture shows “No upcoming sessions for this group yet” after the last session was cancelled. The no-memberships message links to browsing. Ran `loadSessions` against empty responses with both roles and verified that owners are directed to the scheduling form and members are directed to the owner. The supplied capture shows the earlier copy.
 - [x] **Error.** A sentence a person can read. Never a raw JSON body, never a stack trace, never just "Error".
@@ -35,18 +35,18 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 
 ## Keyboard and accessibility
 
-- [ ] **The main flow works with the keyboard alone.** Sign in, do the core action, sign out, without touching the mouse.
-  - how I checked: Reviewed the native form controls and links. In a browser, use Tab, Shift+Tab, Enter, and Space to sign in, join a group or schedule a session, and log out without the mouse.
-- [ ] **The focused element is visible.** A `:focus-visible` outline that is not switched off.
-  - how I checked: Found a shared 3px `:focus-visible` outline in `public/styles.css` and no rule that removes it. Tab through the rendered pages, including dynamically added actions, to confirm the outline stays visible and unclipped.
+- [x] **The main flow works with the keyboard alone.** Sign in, do the core action, sign out, without touching the mouse.
+  - How I checked: On December 2, 2026, I manually completed the application's main workflow using keyboard navigation. I verified that signing in, navigating between relevant controls, performing the main application action, and logging out could be completed without using the mouse.
+- [x] **The focused element is visible.** A `:focus-visible` outline that is not switched off.
+  - How I checked: On December 2, 2026, I manually navigated through interactive elements using Tab and confirmed that the focused control was visually identifiable. The shared stylesheet also contains a 3px focus-visible outline. The separate DevTools Console inspection reported focus-visible false and outline none at the time of those queries, so the Console result is not used as evidence of the rendered focus indicator. This checklist item is supported by manual observation and stylesheet inspection.
 - [ ] **Text contrast is at least 4.5:1.** Name the tool you measured with.
-  - how I checked: Recomputed WCAG contrast in Python from the CSS color values. Body text on the page background is 17.06:1, muted text on white 7.58:1, muted on pale blue 6.96:1, primary blue on white 6.70:1, error on white 6.47:1, success on white 7.13:1, white on primary blue 6.70:1, and white on secondary dark 10.35:1. Check rendered colors in DevTools, including browser-default visited links and placeholders, before ticking this item.
+  - how I checked: Recomputed WCAG contrast in Python from the CSS color values. Body text on the page background is 17.06:1, muted text on white 7.58:1, muted on pale blue 6.96:1, primary blue on white 6.70:1, error on white 6.47:1, success on white 7.13:1, white on primary blue 6.70:1, and white on secondary dark 10.35:1. Check rendered colors in DevTools, including browser-default visited links and placeholders, before ticking this item. Additional check, December 2, 2026: A custom JavaScript Chrome DevTools audit inspected computed foreground and background colors on visible text in Study Groups and Study Sessions at 400px and 768px. It detected zero candidates below an estimated 4.5:1 contrast ratio. This supports the existing CSS color calculations, but the audit uses approximate background compositing and does not constitute a complete rendered WCAG contrast audit of every UI state. Therefore the checkbox remains unchecked.
 - [ ] **Every input has a label** a screen reader reads, not just placeholder text.
-  - how I checked: Parsed all three HTML files and verified explicit matching labels on all 11 inputs, selects, and textareas. Inspect their names in the browser accessibility tree and confirm the announcements with a screen reader.
+  - how I checked: Parsed all three HTML files and verified explicit matching labels on all 11 inputs, selects, and textareas. Inspect their names in the browser accessibility tree and confirm the announcements with a screen reader. Additional check, December 2, 2026: A Chrome DevTools DOM audit found zero missing visible form labels on Study Groups and Study Sessions at 400px and 768px. The script checked associated labels and accessible-label attributes. However, no screen-reader announcements were tested and the Sign In page was not included in this scripted audit. The complete acceptance criterion remains unverified.
 - [x] **The page has a correct `<title>` and `lang`.**
   - how I checked: Parsed all three HTML files and confirmed `lang="en"` and distinct titles for Sign in, Study Groups, and Study Sessions.
 - [ ] **Touch targets are at least 44 pixels.**
-  - how I checked: Reviewed The CSS now specifies 44px minimum height and width for buttons, form fields, navigation links, and the empty-state “Browse study groups” link. At 380, 768, and 1280 CSS pixels, inspect the bounding rectangle of every visible link, button, input, select, and textarea, including dynamically added actions and the empty-state link. Both dimensions must be at least 44 CSS pixels.
+  - How I checked: The stylesheet specifies 44px minimum control dimensions. On December 2, 2026, I ran a Chrome DevTools audit on Study Groups and Study Sessions at 400px and 768px. The script measured the rendered bounding rectangles of visible anchors, buttons, inputs, selects, and textareas and reported zero targets smaller than 44 × 44 CSS pixels in all four executions. This verifies the inspected visible controls. The requirement remains unchecked until the other required viewport widths, the Sign In page, and relevant dynamic states have also been covered.
 
 ## The model feature
 

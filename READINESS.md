@@ -1,6 +1,6 @@
 # Readiness report: StudySync
 
-StudySync is deployed on Render with Neon PostgreSQL. The project owner reported manual verification of the deployment, Neon, Google OAuth, Gemini, CI, persistence across redeploy, and Render rollback. The remaining UI checks are listed in section 7.
+StudySync is deployed on Render with Neon PostgreSQL. The project owner has reported manual production verification of the deployment, Neon, Google OAuth, Gemini, CI, persistence across redeploy, and Render rollback. Additional Chrome DevTools and keyboard-accessibility checks were completed on December 2, 2026. The UI checklist now contains twelve verified items and five documented gaps. Remaining verification limitations are listed in section 7.
 
 ## 1. Live URL and how to verify it
 
@@ -63,6 +63,8 @@ Study Sessions has screenshot evidence for all four states. The empty and error 
 
 **How I checked:** opened the supplied PNGs and exercised the Sessions list handlers with a stubbed DOM and fetch. See the [UI checklist](docs/UI.md) for the other screens and remaining browser checks.
 
+Additional UI verification on December 2, 2026: The project owner manually verified the complete keyboard-only workflow, visible keyboard focus, and visually stable page loading. Chrome DevTools audits on Study Groups and Study Sessions at 400px and 768px detected no horizontal overflow, viewport-escaping elements, undersized visible touch targets, missing visible form labels, or low-contrast candidates. Exact 380px and 1280px coverage and the 100ms loading-timing requirement were not verified.
+
 ## 5. Request waterfall
 
 1. The browser requests `/` and is redirected to `/login` or `/study-groups`.
@@ -94,8 +96,8 @@ No browser network waterfall, production latency, or cold-start duration has bee
 |---|---|---|
 | **High — database restore rehearsal** | Open | Render rollback was owner-verified. A Neon backup/restore rehearsal has no recorded evidence. |
 | **High — model data handling and billing** | Open | Confirm the active provider tier and data-handling settings. The owner verified model output. |
-| **Medium — browser and accessibility checks** | Open | Run the three viewport checks, inspect layout shifts and loading timing, complete the keyboard flow, verify visible focus and screen-reader labels, and measure rendered contrast and touch targets. The Codespace browser pass was blocked by the missing browser binary and DNS failures downloading temporary tooling. |
-| **Medium — UI implementation and evidence** | Open | Verify reserved loading space and capture the corrected Sessions error in a browser. See [the checklist](docs/UI.md). |
+| **Medium — browser and accessibility checks** | Partially verified | On December 2, 2026, the project owner completed a manual keyboard-only application workflow and confirmed visible keyboard focus. A Chrome DevTools audit on Study Groups and Study Sessions at 400px and 768px found no horizontal overflow, elements extending beyond the viewport, undersized visible touch targets, missing visible form labels, or low-contrast candidates. Remaining gaps: verify 380px and 1280px on all relevant pages, measure the approximately 100ms loading-feedback requirement, and complete any required screen-reader and comprehensive rendered contrast/touch-target checks. |
+| **Medium — UI implementation and evidence** | Open | The project owner manually confirmed that pages remain visually stable during loading. This does not constitute a numeric CLS measurement. The Sessions workspace still has no reserved footprint, so its loading-space reservation is not established. The screenshot showing the earlier Study Sessions error message still needs replacement with a capture of the current friendlier message. See [the checklist](docs/UI.md). |
 | **Medium — local account onboarding** | Open | Google sign-in is the self-service path for new users. Local accounts require provisioning. |
 
 **How I checked:** compared supplied evidence, the owner’s verification summary, and the working-tree frontend against the Exercise 4 requirements.
