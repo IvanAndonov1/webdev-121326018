@@ -71,6 +71,22 @@ function isSecureCookie() {
   return /^https:/i.test(publicBaseUrl);
 }
 
+function isAllowedLoginRequest(req) {
+  if (req.get('Sec-Fetch-Site') === 'cross-site') return false;
+
+  const origin = req.get('Origin');
+  const referer = req.get('Referer');
+  if (!origin && !referer) return Boolean(req.is('application/json'));
+
+  try {
+    const expected = new URL(process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('Host')}`);
+    const source = origin || new URL(referer).origin;
+    return source === expected.origin;
+  } catch {
+    return false;
+  }
+}
+
 function requireAuth(req, res, next) {
   if (!req.session || !req.session.user) {
     const nextUrl = encodeURIComponent(req.originalUrl || '/study-groups');
@@ -279,6 +295,9 @@ function createApp({
   });
 
   app.post('/login', asyncRoute(async (req, res) => {
+    if (!isAllowedLoginRequest(req)) {
+      return res.status(403).json({ error: 'Sign in from the StudySync login page.' });
+    }
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
 
