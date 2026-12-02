@@ -63,7 +63,7 @@ function normalizeGoogleIdentity(identity) {
   return {
     googleSub,
     email,
-    name: (displayName || email).slice(0, 255),
+    name: displayName && displayName.toLowerCase() !== email ? displayName.slice(0, 255) : 'StudySync User',
   };
 }
 

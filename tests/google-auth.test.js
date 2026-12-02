@@ -596,7 +596,7 @@ test('AC-6 Google identity validation and OAuth client configuration reject inco
       email: '  Student@Example.test ',
       name: '  ',
     }),
-    { googleSub: 'test-sub', email: 'student@example.test', name: 'student@example.test' },
+    { googleSub: 'test-sub', email: 'student@example.test', name: 'StudySync User' },
   );
   assert.equal(
     googleAuthService.normalizeGoogleIdentity({

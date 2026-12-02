@@ -13,6 +13,12 @@ const pool = new Pool({ connectionString });
 
 const BCRYPT_ROUNDS = 12;
 
+// Older Google accounts can have their verified email stored as the display name.
+const PUBLIC_USER_NAME_SQL = `CASE
+  WHEN u.google_sub IS NOT NULL AND lower(btrim(u.name)) = lower(btrim(u.email)) THEN 'StudySync User'
+  ELSE u.name
+END`;
+
 async function hashPassword(password) {
   return bcrypt.hash(String(password), BCRYPT_ROUNDS);
 }
@@ -267,7 +273,7 @@ async function createGoogleUser({ email, name, googleSub }) {
 async function getGroups(userId) {
   const result = await pool.query(
     `SELECT g.id, g.name, g.description, g.created_at, g.course_id,
-            g.owner_id, u.name AS owner_name,
+            g.owner_id, ${PUBLIC_USER_NAME_SQL} AS owner_name,
             c.code AS course_code, c.title AS course_title,
             g.max_members,
             (SELECT COUNT(*)::int FROM group_memberships WHERE group_id = g.id) AS member_count,
@@ -347,7 +353,7 @@ async function updateGroup(id, ownerId, { name, description }) {
 
 async function getGroupById(id) {
   const result = await pool.query(
-    `SELECT g.*, u.name AS owner_name, c.code AS course_code, c.title AS course_title
+    `SELECT g.*, ${PUBLIC_USER_NAME_SQL} AS owner_name, c.code AS course_code, c.title AS course_title
      FROM study_groups g
      JOIN users u ON u.id = g.owner_id
      JOIN courses c ON c.id = g.course_id
@@ -410,7 +416,7 @@ async function joinGroup(userId, groupId) {
 async function getUserGroups(userId) {
   const result = await pool.query(
     `SELECT g.id, g.name, g.description, g.max_members, g.created_at,
-            g.owner_id, u.name AS owner_name, c.code AS course_code, c.title AS course_title,
+            g.owner_id, ${PUBLIC_USER_NAME_SQL} AS owner_name, c.code AS course_code, c.title AS course_title,
             gm.role, gm.joined_at,
             (SELECT COUNT(*)::int FROM group_memberships WHERE group_id = g.id) AS member_count
      FROM group_memberships gm
@@ -447,7 +453,7 @@ async function createSession({ userId, groupId, title, startsAt, endsAt, locatio
 async function getUpcomingSessions(groupId, userId) {
   const result = await pool.query(
     `SELECT s.id, s.group_id, s.created_by, s.title, s.starts_at, s.ends_at,
-            s.location, s.created_at, s.updated_at, s.cancelled_at, u.name AS creator_name,
+            s.location, s.created_at, s.updated_at, s.cancelled_at, ${PUBLIC_USER_NAME_SQL} AS creator_name,
             (s.created_by = $2) AS can_modify
      FROM study_sessions s
      JOIN users u ON u.id = s.created_by
