@@ -172,3 +172,19 @@ test('AUD-10 failed rollback discards the client and preserves the transaction e
   assert.equal(result.status, 'rejected');
   assert.equal(result.reason, operationError);
 });
+
+test('AUD-16 Google account creation keeps verified email out of the display name', async (t) => {
+  const googleAuth = require('../src/services/google-auth');
+  const email = 'private-student@example.invalid';
+  t.mock.method(db, 'getUsersByNormalizedEmail', async () => []);
+  t.mock.method(db, 'getUserByGoogleSub', async () => null);
+  const create = t.mock.method(db, 'createGoogleUser', async (record) => ({ id: 1, ...record }));
+
+  for (const [index, name] of [undefined, '  ', 'PRIVATE-STUDENT@example.invalid', 'Student Name'].entries()) {
+    await googleAuth.resolveGoogleAccount({ email, email_verified: true, sub: `synthetic-sub-${index}`, name });
+  }
+  assert.deepEqual(create.mock.calls.map(({ arguments: [record] }) => record.name), [
+    'StudySync User', 'StudySync User', 'StudySync User', 'Student Name',
+  ]);
+  assert.ok(create.mock.calls.every(({ arguments: [record] }) => record.email === email));
+});

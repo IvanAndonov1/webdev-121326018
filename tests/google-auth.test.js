@@ -1055,3 +1055,19 @@ test('production sessions use the migrated PostgreSQL store across app instances
     else process.env.SESSION_SECRET = originalSessionSecret;
   }
 });
+
+test('AUD-16 legacy Google email-derived names are omitted from shared group and session data', async () => {
+  const email = 'legacy-private@example.invalid';
+  const owner = await db.createGoogleUser({ email, name: email.toUpperCase(), googleSub: 'synthetic-legacy-subject' });
+  const reader = await db.getUserByEmail('mentor@studysync.local');
+  const [course] = await db.getCourses();
+  const group = await db.createGroup({ name: 'Legacy display privacy', ownerId: owner.id, courseId: course.id });
+  await db.joinGroup(reader.id, group.id);
+  const startsAt = new Date(Date.now() + 60_000).toISOString();
+  const endsAt = new Date(Date.now() + 120_000).toISOString();
+  await db.createSession({ userId: owner.id, groupId: group.id, title: 'Synthetic session', startsAt, endsAt, location: '' });
+
+  assert.equal((await db.getGroups(reader.id)).find(({ id }) => id === group.id).owner_name, 'StudySync User');
+  assert.equal((await db.getUserGroups(reader.id)).find(({ id }) => id === group.id).owner_name, 'StudySync User');
+  assert.equal((await db.getUpcomingSessions(group.id, reader.id))[0].creator_name, 'StudySync User');
+});
