@@ -6,6 +6,10 @@ const {
   ValidationError,
 } = require('../errors');
 
+async function createGroup(input) {
+  return db.createGroup(input);
+}
+
 async function joinGroup(userId, groupId) {
   const result = await db.joinGroup(userId, groupId);
   if (result.status === 'not-found') throw new NotFoundError('Study group not found.');
@@ -74,6 +78,7 @@ async function updateGroup(userId, groupId, input) {
 }
 
 module.exports = {
+  createGroup,
   joinGroup,
   getUserGroups,
   isGroupMember,

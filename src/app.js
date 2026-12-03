@@ -421,7 +421,7 @@ function createApp({
 
   app.post('/api/groups', requireApiAuth, async (req, res) => {
     try {
-      const group = await db.createGroup({
+      const group = await groupsService.createGroup({
         name: req.body?.name,
         description: req.body?.description || '',
         courseId: req.body?.courseId,

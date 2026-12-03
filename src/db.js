@@ -315,21 +315,36 @@ async function createGroup({ name, description = '', ownerId, courseId }) {
   const course = courseResult.rows[0];
   if (!course) throw new Error('A valid course is required.');
 
-  const result = await pool.query(
-    `INSERT INTO study_groups (course_id, owner_id, name, description)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, name, description, created_at, course_id, owner_id`,
-    [course.id, ownerId, cleanName.slice(0, 120), cleanDescription.slice(0, 500)],
-  );
+  const client = await pool.connect();
+  let releaseError;
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `INSERT INTO study_groups (course_id, owner_id, name, description)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, name, description, created_at, course_id, owner_id`,
+      [course.id, ownerId, cleanName.slice(0, 120), cleanDescription.slice(0, 500)],
+    );
 
-  await pool.query(
-    `INSERT INTO group_memberships (user_id, group_id, role)
-     VALUES ($1, $2, 'owner')
-     ON CONFLICT (user_id, group_id) DO NOTHING`,
-    [ownerId, result.rows[0].id],
-  );
+    await client.query(
+      `INSERT INTO group_memberships (user_id, group_id, role)
+       VALUES ($1, $2, 'owner')
+       ON CONFLICT (user_id, group_id) DO NOTHING`,
+      [ownerId, result.rows[0].id],
+    );
 
-  return result.rows[0];
+    await client.query('COMMIT');
+    return result.rows[0];
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError) {
+      releaseError = rollbackError;
+    }
+    throw error;
+  } finally {
+    client.release(releaseError);
+  }
 }
 
 async function deleteGroup(id, ownerId) {
