@@ -9,6 +9,8 @@ const lectures = JSON.parse(
 );
 
 
+const SUPPORTED_PROTOCOL_VERSION = '2025-11-25';
+
 const SERVER_INFO = {
   name: 'lectures',
   version: '0.1.0',
@@ -228,16 +230,22 @@ async function callTool(id, name, args = {}) {
 
 async function handle(message) {
   switch (message.method) {
-    case 'initialize':
+    case 'initialize': {
+      const requestedVersion = message.params?.protocolVersion;
+      if (typeof requestedVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(requestedVersion)) {
+        return rpcError(message.id, -32602, 'A valid protocolVersion is required.');
+      }
       return {
         jsonrpc: '2.0',
         id: message.id,
         result: {
-          protocolVersion: message.params.protocolVersion,
+          protocolVersion: SUPPORTED_PROTOCOL_VERSION,
           capabilities: { tools: {} },
           serverInfo: SERVER_INFO,
         },
       };
+
+    }
 
     case 'tools/list':
       return {
