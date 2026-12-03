@@ -15,6 +15,7 @@ const sessionsError = document.querySelector('#sessions-error');
 const sessionsList = document.querySelector('#sessions-list');
 
 let groups = [];
+let sessionsRequestGeneration = 0;
 
 function showStatus(element, message, kind = '') {
   element.textContent = message;
@@ -46,6 +47,7 @@ function updateSchedulePermission() {
 }
 
 async function loadSessions(groupId) {
+  const generation = ++sessionsRequestGeneration;
   sessionsLoading.hidden = false;
   sessionsEmpty.hidden = true;
   sessionsError.hidden = true;
@@ -57,6 +59,7 @@ async function loadSessions(groupId) {
     });
     if (!response.ok) throw new Error(await responseError(response));
     const sessions = await response.json();
+    if (generation !== sessionsRequestGeneration) return;
     sessionsLoading.hidden = true;
 
     if (sessions.length === 0) {
@@ -98,6 +101,7 @@ async function loadSessions(groupId) {
       sessionsList.appendChild(item);
     });
   } catch (error) {
+    if (generation !== sessionsRequestGeneration) return;
     sessionsLoading.hidden = true;
     const message = error instanceof TypeError ? '' : error.message;
     showStatus(sessionsError, message || 'Sessions could not be loaded. Please try again.', 'error-box');
