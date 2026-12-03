@@ -21,6 +21,17 @@ function send(response) {
 }
 
 
+const tokenField = { type: 'string', minLength: 1, maxLength: 4096 };
+const groupIdField = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+
+function projectInput(properties = {}, required = []) {
+  return {
+    type: 'object',
+    properties: { token: tokenField, ...properties },
+    required: ['token', ...required],
+  };
+}
+
 function getTools() {
   return [
     {
@@ -48,46 +59,59 @@ function getTools() {
     {
       name: 'list_groups',
       description: 'Lists StudySync study groups for an authenticated MCP bearer token.',
-      inputSchema: { type: 'object', properties: { token: { type: 'string' } }, required: ['token'] },
+      inputSchema: projectInput(),
     },
     {
       name: 'join_group',
       description: 'Joins an open study group for the authenticated MCP user.',
-      inputSchema: {
-        type: 'object',
-        properties: { token: { type: 'string' }, groupId: { type: 'integer' } },
-        required: ['token', 'groupId'],
-      },
+      inputSchema: projectInput({ groupId: groupIdField }, ['groupId']),
     },
     {
       name: 'list_sessions',
       description: 'Lists upcoming sessions for the authenticated MCP user when they own or belong to the group.',
-      inputSchema: {
-        type: 'object',
-        properties: { token: { type: 'string' }, groupId: { type: 'integer' } },
-        required: ['token', 'groupId'],
-      },
+      inputSchema: projectInput({ groupId: groupIdField }, ['groupId']),
     },
     {
       name: 'schedule_session',
       description: 'Schedules a session for the authenticated MCP user who owns the group.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          token: { type: 'string' },
-          groupId: { type: 'integer' },
-          title: { type: 'string' },
-          startsAt: { type: 'string' },
-          endsAt: { type: 'string' },
-          location: { type: 'string' },
-        },
-        required: ['token', 'groupId', 'title', 'startsAt', 'endsAt'],
-      },
+      inputSchema: projectInput({
+        groupId: groupIdField,
+        title: { type: 'string', minLength: 1, maxLength: 160 },
+        startsAt: { type: 'string', minLength: 1, maxLength: 64 },
+        endsAt: { type: 'string', minLength: 1, maxLength: 64 },
+        location: { type: 'string', maxLength: 255 },
+      }, ['groupId', 'title', 'startsAt', 'endsAt']),
     },
   ];
 }
 
 
+
+const tools = getTools();
+const toolInputs = new Map(tools.map((tool) => [tool.name, tool.inputSchema]));
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validToolInput(schema, args) {
+  if (!isObject(args)) return false;
+  for (const [field, rules] of Object.entries(schema.properties)) {
+    if (!Object.hasOwn(args, field)) {
+      // Preserve the existing unauthorized tool result for missing credentials.
+      if (field !== 'token' && schema.required?.includes(field)) return false;
+      continue;
+    }
+    const value = args[field];
+    if (rules.type === 'integer') {
+      if (!Number.isSafeInteger(value) || value < rules.minimum || value > rules.maximum) return false;
+    } else if (typeof value !== 'string'
+      || value.trim().length < (rules.minLength ?? 0) || value.length > rules.maxLength) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function toolResponse(id, text, isError = false) {
   return {
@@ -142,6 +166,10 @@ function resolveUserId(token) {
 }
 
 async function callTool(id, name, args = {}) {
+  const schema = toolInputs.get(name);
+  if (!schema) return rpcError(id, -32602, 'Unknown tool.');
+  if (!validToolInput(schema, args)) return rpcError(id, -32602, 'Invalid tool arguments.');
+
   switch (name) {
     case 'find_lecture': {
       const lecture = lectures.find(
@@ -221,8 +249,6 @@ async function callTool(id, name, args = {}) {
       }
     }
 
-    default:
-        return rpcError(id, -32602, 'Unknown tool.');
   }
 }
 
@@ -252,16 +278,15 @@ async function handle(message) {
         jsonrpc: '2.0',
         id: message.id,
         result: {
-          tools: getTools(),
+          tools,
         },
       };
 
     case 'tools/call':
-        return callTool(
-            message.id,
-            message.params.name,
-            message.params.arguments
-        );
+      if (!isObject(message.params) || typeof message.params.name !== 'string') {
+        return rpcError(message.id, -32602, 'Invalid tool call parameters.');
+      }
+      return callTool(message.id, message.params.name, message.params.arguments);
 
     case 'notifications/initialized':
       return null;

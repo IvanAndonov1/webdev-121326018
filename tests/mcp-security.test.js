@@ -27,7 +27,10 @@ test('AUD-06 the MCP transport keeps internal failure text out of replies and lo
 
   for (const [id, name] of ['list_groups', 'join_group', 'list_sessions', 'schedule_session'].entries()) {
     await receive(JSON.stringify({
-      jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: { token: 'synthetic-token' } },
+      jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {
+        token: 'synthetic-token', groupId: 1, title: 'Review',
+        startsAt: '2027-01-01T10:00:00Z', endsAt: '2027-01-01T11:00:00Z',
+      } },
     }));
   }
   await receive(JSON.stringify({ jsonrpc: '2.0', id: 5, method: marker }));
