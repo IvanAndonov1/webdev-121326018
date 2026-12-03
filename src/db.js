@@ -313,7 +313,9 @@ async function createGroup({ name, description = '', ownerId, courseId }) {
     ? await pool.query('SELECT id FROM courses WHERE id = $1', [courseId])
     : await pool.query('SELECT id FROM courses ORDER BY id LIMIT 1');
   const course = courseResult.rows[0];
-  if (!course) throw new Error('A valid course is required.');
+  if (!course) {
+    throw Object.assign(new Error('A valid course is required.'), { code: 'GROUP_COURSE_NOT_FOUND' });
+  }
 
   const client = await pool.connect();
   let releaseError;

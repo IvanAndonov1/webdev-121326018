@@ -33,13 +33,13 @@ function safeNextDestination(value) {
   return value;
 }
 
-function sendDomainError(res, error, req) {
+function sendDomainError(res, error, req, fallback = 'Unable to complete the request.') {
   if (error instanceof ValidationError) return res.status(422).json({ error: error.message });
   if (error instanceof NotFoundError) return res.status(404).json({ error: error.message });
   if (error instanceof ForbiddenError) return res.status(403).json({ error: error.message });
   if (error instanceof ConflictError) return res.status(409).json({ error: error.message });
   logUnexpectedError(error, { req });
-  return res.status(500).json({ error: 'Unable to complete the request.' });
+  return res.status(500).json({ error: fallback });
 }
 
 function asyncRoute(handler) {
@@ -453,14 +453,7 @@ function createApp({
       });
       return res.status(201).json({ ...group, is_owner: true });
     } catch (error) {
-      if (error.message === 'Group name is required.' || error.message === 'A valid course is required.') {
-        return res.status(422).json({ error: error.message });
-      }
-      if (error.code === '23505') {
-        return res.status(409).json({ error: 'A group with this name already exists for the selected course.' });
-      }
-      logUnexpectedError(error, { req });
-      return res.status(500).json({ error: 'Unable to create the group.' });
+      return sendDomainError(res, error, req, 'Unable to create the group.');
     }
   });
 

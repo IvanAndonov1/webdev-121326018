@@ -524,7 +524,9 @@ test('createGroup and deleteGroup failure branches are exercised', async () => {
     assert.equal(invalidGroupResponse.code, 422);
     assert.equal(invalidGroupResponse.payload.error, 'Group name is required.');
 
-    db.createGroup = async () => { throw new Error('A valid course is required.'); };
+    db.createGroup = async () => {
+      throw Object.assign(new Error('missing course'), { code: 'GROUP_COURSE_NOT_FOUND' });
+    };
     const invalidCourseResponse = { status(code) { this.code = code; return this; }, json(payload) { this.payload = payload; return this; } };
     await handler({ body: { name: 'No course' }, session: { user: { id: 1 } } }, invalidCourseResponse);
     assert.equal(invalidCourseResponse.code, 422);

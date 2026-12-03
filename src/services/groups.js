@@ -7,7 +7,20 @@ const {
 } = require('../errors');
 
 async function createGroup(input) {
-  return db.createGroup(input);
+  const name = String(input.name || '').trim();
+  if (!name) throw new ValidationError('Group name is required.');
+
+  try {
+    return await db.createGroup({ ...input, name });
+  } catch (error) {
+    if (error?.code === 'GROUP_COURSE_NOT_FOUND') {
+      throw new ValidationError('A valid course is required.');
+    }
+    if (error?.code === '23505') {
+      throw new ConflictError('A group with this name already exists for the selected course.');
+    }
+    throw error;
+  }
 }
 
 async function joinGroup(userId, groupId) {
