@@ -178,3 +178,10 @@ The only additional implementation choices were closely scoped to the approved E
 - Stubbed Sessions loading, empty, and network error responses, plus the suggestion fallback and a subsequent group action. Checked the three HTML pages for explicit form labels, titles, and language.
 - Left browser-only and incomplete UI requirements open. The empty Sessions capture and an updated error capture are still pending.
 - Verified 14 PNG references across both documents and ran the Exercise 4 checker once. It passed 30/33, including UI evidence. The all-ticked check failed on 11 open items. The two public fetches failed, and a direct retry identified DNS resolution error `EAI_AGAIN`. The checker skipped the title check.
+
+## 2026-12-03 · Exercise 5 peer-review remediation
+
+- Confirmed R1–R3 with five deterministic regression cases on the original code and recorded three test-only commits before the fixes.
+- Made group creation and its owner membership atomic, routed the create endpoint through the groups service, guarded the Sessions list against stale responses and errors, and negotiated MCP revision 2025-11-25.
+- All five regression cases passed after the fixes. The MCP course checker passed 12 checks with the server connected through inherited pipes. The Exercise 5 checker passed the defense, traceability, and commit history checks with Git subprocess output captured through files. It still requires the student's `REVIEW.md`.
+- Workspace Git metadata was read-only, so the commits were created in an isolated clone. GitHub DNS blocked the RED push before implementation. Loopback sockets were denied, which prevented verification of the full suite and coverage gates against a disposable PostgreSQL database.

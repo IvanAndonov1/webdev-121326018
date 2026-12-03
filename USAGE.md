@@ -40,3 +40,7 @@ No model pricing was used during the Exercise 2 remediation session. The earlier
 ## 2026-12-02 · Exercise 4 finalization
 
 Codex reviewed the existing screenshots and frontend, ran lightweight checks with stubbed browser APIs and an HTML parser, and updated the UI and readiness evidence. Tool-reported token counts, credits, and cost are unavailable for this session.
+
+## 2026-12-03 · Exercise 5 peer-review remediation
+
+Codex added and ran regression tests, implemented the three fixes, and ran local verification and course checks. The regressions used an injected database client, controlled browser responses, and synthetic MCP requests. No production database or model API was contacted during testing. Session token counts, credits, and cost are unavailable.
