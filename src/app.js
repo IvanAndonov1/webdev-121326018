@@ -552,7 +552,7 @@ function createApp({
       await groupsService.deleteGroup(req.session.user.id, req.params.id);
       return res.status(204).end();
     } catch (error) {
-      return sendDomainError(res, error);
+      return sendDomainError(res, error, req);
     }
   });
 
