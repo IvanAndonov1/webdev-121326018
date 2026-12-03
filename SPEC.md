@@ -38,10 +38,10 @@ Study groups.
 | --- | --- | --- |
 | `find_lecture` | Retrieves one locally stored lecture by lecture number. | MCP client. |
 | `count_lectures` | Counts all locally stored lectures. | MCP client. |
-| `list_groups` | Lists the authenticated student's joined StudySync groups through the shared group service. | Authenticated MCP bearer token mapped to a seeded or configured user. |
-| `join_group` | Joins an open study group through the shared membership service and enforces capacity and duplicate rules. | Authenticated MCP bearer token. |
-| `list_sessions` | Lists upcoming sessions for a group when the authenticated MCP user is a member. | Authenticated MCP bearer token. |
-| `schedule_session` | Creates a study session through the shared scheduling service and enforces group-owner and overlap rules. | Authenticated MCP bearer token mapped to the group owner. |
+| `list_groups` | Lists the authenticated student's joined StudySync groups through the shared group service. | Authenticated MCP identity from a trusted process or a mapped legacy bearer token. |
+| `join_group` | Joins an open study group through the shared membership service and enforces capacity and duplicate rules. | Authenticated MCP identity. |
+| `list_sessions` | Lists upcoming sessions for a group when the authenticated MCP user is a member. | Authenticated MCP identity. |
+| `schedule_session` | Creates a study session through the shared scheduling service and enforces group-owner and overlap rules. | Authenticated MCP identity matching the group owner. |
 
 ### Future MCP tools
 - `find_group`, `create_group`, and `delete_group` are not implemented as MCP tools in this project.

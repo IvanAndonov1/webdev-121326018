@@ -44,3 +44,7 @@ Codex reviewed the existing screenshots and frontend, ran lightweight checks wit
 ## 2026-12-03 · Exercise 5 peer-review remediation
 
 Codex added and ran regression tests, implemented the three fixes, and ran local verification and course checks. The regressions used an injected database client, controlled browser responses, and synthetic MCP requests. No production database or model API was contacted during testing. Session token counts, credits, and cost are unavailable.
+
+## 2026-12-03 · Exercise 5 peer-review follow-up
+
+Codex added test-first regressions, implemented the remaining five peer-review changes, and ran local tests and course checks. The checks used synthetic session fixtures and fake MCP services. No production database, real bearer token, or model request was used in testing. Session token counts, credits, and cost are unavailable.

@@ -50,7 +50,7 @@ Both tools read information from `lectures.json`.
 |---|---|
 | `initialize` | Returns server information and capabilities |
 | `notifications/initialized` | Processes the notification without sending a response |
-| `tools/list` | Returns descriptions and input schemas for both tools |
+| `tools/list` | Returns descriptions and input schemas for the available tools |
 | `tools/call` | Executes the requested tool |
 
 ## Error Handling
@@ -58,7 +58,7 @@ Both tools read information from `lectures.json`.
 The server distinguishes between tool execution failures and protocol errors.
 
 - A nonexistent lecture returns a normal tool result with `isError: true`.
-- An unknown tool returns JSON-RPC error code `-32602`.
+- Unknown tools and malformed tool arguments return JSON-RPC error code `-32602`.
 - An unknown method returns JSON-RPC error code `-32601`.
 - Notifications do not receive responses.
 
@@ -75,6 +75,18 @@ npm run --silent mcp
 The `--silent` option prevents npm from printing additional information to stdout.
 
 This is important because MCP clients expect stdout to contain only valid JSON-RPC messages.
+
+## StudySync project tools
+
+For a dedicated stdio client, have a trusted launcher authenticate the user, set
+`MCP_STDIO_USER_ID` to that user's StudySync ID, and start one server for that
+user. Restrict access to the stdio streams to that user. The project tool
+schemas omit the bearer argument in this mode.
+
+Legacy clients can continue using `MCP_TOKENS` or `MCP_TOKEN` with
+`MCP_USER_ID` and passing a `token` in project tool arguments. Legacy token
+arguments may be retained by client tool histories. See the [technical follow-up](../docs/ex5-peer-remediation.md)
+for compatibility and trust boundaries.
 
 ## Run the Self-Check
 

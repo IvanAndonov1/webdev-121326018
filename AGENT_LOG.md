@@ -185,3 +185,10 @@ The only additional implementation choices were closely scoped to the approved E
 - Made group creation and its owner membership atomic, routed the create endpoint through the groups service, guarded the Sessions list against stale responses and errors, and negotiated MCP revision 2025-11-25.
 - All five regression cases passed after the fixes. The MCP course checker passed 12 checks with the server connected through inherited pipes. The Exercise 5 checker passed the defense, traceability, and commit history checks with Git subprocess output captured through files. It still requires the student's `REVIEW.md`.
 - Workspace Git metadata was read-only, so the commits were created in an isolated clone. GitHub DNS blocked the RED push before implementation. Loopback sockets were denied, which prevented verification of the full suite and coverage gates against a disposable PostgreSQL database.
+
+## 2026-12-03 · Exercise 5 peer-review follow-up
+
+- Preserved the Exercise 5 R1–R3 branch history. Recorded test-only commits for the untrusted mutation origin, malformed MCP inputs, and missing deletion diagnostics before fixing those defects.
+- Moved group creation validation and error translation into the groups service. Added shared origin checks for authenticated mutations and logout, process-bound stdio authentication with legacy MCP compatibility, MCP argument validation, and sanitized DELETE route context.
+- Verified the previous branch GREEN run through GitHub. The shell could not resolve GitHub for the new push, and the connector's write action was blocked by the session's approval policy. A disposable loopback PostgreSQL instance could not bind under the sandbox, leaving the full suite and coverage gates unverified locally.
+- Recorded the compatibility and security limits in `docs/ex5-peer-remediation.md`. The synthetic mutation test proves what the handler did with an attached session. It does not demonstrate a browser exploit.
