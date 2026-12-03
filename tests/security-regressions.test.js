@@ -46,7 +46,7 @@ test('AUD-03 only same-origin browser forms may reach password verification', as
   assert.equal((await submit({ origin: 'https://other.invalid' })).status, 403);
   assert.equal((await submit({})).status, 403);
   assert.equal(lookup.mock.callCount(), 0);
-  assert.equal((await submit({ origin: 'http://studysync.invalid' })).status, 401);
+  assert.equal((await submit({ origin: process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 3000}` })).status, 401);
   assert.equal(lookup.mock.callCount(), 1);
 });
 

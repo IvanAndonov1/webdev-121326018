@@ -133,6 +133,7 @@ async function cancelSession(studySession) {
   try {
     const response = await fetch(`/api/sessions/${encodeURIComponent(studySession.id)}`, {
       method: 'DELETE',
+      headers: { 'X-StudySync-Request': '1' },
     });
     if (!response.ok) throw new Error(await responseError(response));
     showStatus(sessionStatus, 'Session cancelled.', 'success');

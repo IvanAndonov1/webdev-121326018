@@ -274,6 +274,7 @@ test('AC-13 the owner can remove a database row and it disappears from the list'
 
   await agent
     .delete(`/api/groups/${created.body.id}`)
+    .set('X-StudySync-Request', '1')
     .set('Cookie', sessionCookie)
     .expect(204);
 
@@ -324,6 +325,7 @@ test('AC-15 logout destroys the server-side session and invalidates the browser 
 
   const logoutResponse = await agent
     .post('/logout')
+    .set('X-StudySync-Request', '1')
     .set('Cookie', sessionCookie)
     .redirects(0)
     .expect(302);
@@ -421,7 +423,7 @@ test('login and logout error branches are handled safely', async () => {
   const logoutRoute = app._router.stack.find((layer) => layer.route && layer.route.path === '/logout' && layer.route.methods.post);
   const logoutHandler = logoutRoute.route.stack[0].handle;
 
-  const loginOrigin = new URL(process.env.PUBLIC_BASE_URL || 'http://studysync.invalid');
+  const loginOrigin = new URL(process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 3000}`);
   const loginHeaders = {
     host: loginOrigin.host,
     origin: loginOrigin.origin,
@@ -616,7 +618,7 @@ test('login and protected page branches cover the remaining auth flow', async ()
   const rootWithSession = await agent.get('/').redirects(0).expect(302);
   assert.match(rootWithSession.headers.location, /\/study-groups/);
 
-  const missingGroup = await agent.delete('/api/groups/999999').set('Cookie', sessionCookie).expect(404);
+  const missingGroup = await agent.delete('/api/groups/999999').set('X-StudySync-Request', '1').set('Cookie', sessionCookie).expect(404);
   assert.equal(missingGroup.body.error, 'Group not found.');
 });
 
@@ -892,20 +894,24 @@ test('AC-13 owner, forbidden, unauthenticated, and nonexistent deletion outcomes
   await createSessionCookie(other, 'mentor@studysync.local', 'mentor123');
   const forbidden = await other
     .delete(`/api/groups/${created.body.id}`)
+    .set('X-StudySync-Request', '1')
     .expect(403);
   assert.equal(forbidden.body.error, 'Only the group owner can delete this group.');
   assert.ok(await db.getGroupById(created.body.id), 'a forbidden delete must leave the group intact');
 
   await request(app)
     .delete(`/api/groups/${created.body.id}`)
+    .set('X-StudySync-Request', '1')
     .expect(401);
 
   await owner
     .delete(`/api/groups/${created.body.id}`)
+    .set('X-StudySync-Request', '1')
     .expect(204);
 
   await owner
     .delete('/api/groups/999999')
+    .set('X-StudySync-Request', '1')
     .expect(404);
 });
 

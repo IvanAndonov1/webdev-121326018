@@ -137,8 +137,8 @@ test('AC-21 HTTP duplicate joins and unauthenticated membership requests return 
   const demo = request.agent(app);
   await login(demo, 'demo@studysync.local', 'demo123');
   const group = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Exam Revision'");
-  await demo.post(`/api/groups/${group.rows[0].id}/join`).expect(201);
-  await demo.post(`/api/groups/${group.rows[0].id}/join`).expect(409);
+  await demo.post(`/api/groups/${group.rows[0].id}/join`).set('X-StudySync-Request', '1').expect(201);
+  await demo.post(`/api/groups/${group.rows[0].id}/join`).set('X-StudySync-Request', '1').expect(409);
 });
 
 test('AC-18 destructive test resets are restricted to a dedicated test database', async () => {
@@ -660,7 +660,7 @@ test('AC-29 HTTP group, session, model, and safe redirect paths are exercised', 
     })
     .expect(200);
 
-  await agent.delete(`/api/sessions/${created.body.id}`).expect(204);
+  await agent.delete(`/api/sessions/${created.body.id}`).set('X-StudySync-Request', '1').expect(204);
   await agent.get(`/api/groups/${group.rows[0].id}/sessions`).expect(200);
 
   assert.equal(model.validateSuggestions([]), null);

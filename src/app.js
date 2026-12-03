@@ -9,7 +9,7 @@ const sessionsService = require('./services/sessions');
 const modelService = require('./services/model');
 const googleAuthService = require('./services/google-auth');
 const { ValidationError, NotFoundError, ForbiddenError, ConflictError } = require('./errors');
-const { validateSessionSecret } = require('./config');
+const { validatePort, validatePublicBaseUrl, validateSessionSecret } = require('./config');
 const { logUnexpectedError } = require('./logging');
 const { createRequestBudget } = require('./request-budget');
 
@@ -77,17 +77,27 @@ function isSecureCookie() {
   return /^https:/i.test(publicBaseUrl);
 }
 
-function isAllowedLoginRequest(req) {
-  if (req.get('Sec-Fetch-Site') === 'cross-site') return false;
+function isAllowedMutationRequest(req) {
+  const fetchSite = req.get('Sec-Fetch-Site');
+  if (fetchSite === 'cross-site' || fetchSite === 'same-site') return false;
 
   const origin = req.get('Origin');
   const referer = req.get('Referer');
-  if (!origin && !referer) return Boolean(req.is('application/json'));
+  if (origin === undefined && referer === undefined) {
+    // Browsers need a preflight to send a custom header or a JSON content type
+    // cross-origin. StudySync does not grant cross-origin access to these requests.
+    return fetchSite === 'same-origin'
+      || req.get('X-StudySync-Request') === '1'
+      || Boolean(req.is('application/json'));
+  }
 
   try {
-    const expected = new URL(process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('Host')}`);
-    const source = origin || new URL(referer).origin;
-    return source === expected.origin;
+    const expected = validatePublicBaseUrl(
+      process.env.PUBLIC_BASE_URL,
+      process.env.NODE_ENV,
+      validatePort(process.env.PORT),
+    );
+    return (origin === undefined ? new URL(referer).origin : origin) === expected;
   } catch {
     return false;
   }
@@ -106,6 +116,17 @@ function requireApiAuth(req, res, next) {
     return res.status(401).json({ error: 'Authentication required.' });
   }
   return next();
+}
+
+function rejectUntrustedMutation(res) {
+  return res.status(403).json({ error: 'Request must originate from StudySync.' });
+}
+
+function requireApiMutation(req, res, next) {
+  return requireApiAuth(req, res, () => {
+    if (!isAllowedMutationRequest(req)) return rejectUntrustedMutation(res);
+    return next();
+  });
 }
 
 function saveSession(req) {
@@ -305,7 +326,7 @@ function createApp({
   });
 
   app.post('/login', asyncRoute(async (req, res) => {
-    if (!isAllowedLoginRequest(req)) {
+    if (!isAllowedMutationRequest(req)) {
       return res.status(403).json({ error: 'Sign in from the StudySync login page.' });
     }
     const email = String(req.body?.email || '').trim().toLowerCase();
@@ -353,6 +374,9 @@ function createApp({
   }));
 
   app.post('/logout', (req, res) => {
+    if ((req.session?.user || req.session?.googleOAuth) && !isAllowedMutationRequest(req)) {
+      return rejectUntrustedMutation(res);
+    }
     const destroy = () => {
       res.clearCookie('connect.sid', { path: '/' });
       return res.redirect('/login');
@@ -419,7 +443,7 @@ function createApp({
     }
   });
 
-  app.post('/api/groups', requireApiAuth, async (req, res) => {
+  app.post('/api/groups', requireApiMutation, async (req, res) => {
     try {
       const group = await groupsService.createGroup({
         name: req.body?.name,
@@ -440,7 +464,7 @@ function createApp({
     }
   });
 
-  app.post('/api/groups/:id/join', requireApiAuth, async (req, res) => {
+  app.post('/api/groups/:id/join', requireApiMutation, async (req, res) => {
     try {
       const membership = await groupsService.joinGroup(req.session.user.id, req.params.id);
       return res.status(201).json(membership);
@@ -449,7 +473,7 @@ function createApp({
     }
   });
 
-  app.patch('/api/groups/:id', requireApiAuth, async (req, res) => {
+  app.patch('/api/groups/:id', requireApiMutation, async (req, res) => {
     try {
       const group = await groupsService.updateGroup(
         req.session.user.id,
@@ -480,7 +504,7 @@ function createApp({
     }
   });
 
-  app.post('/api/groups/:id/sessions', requireApiAuth, async (req, res) => {
+  app.post('/api/groups/:id/sessions', requireApiMutation, async (req, res) => {
     try {
       const session = await sessionsService.scheduleSession(req.session.user.id, req.params.id, req.body);
       return res.status(201).json(session);
@@ -489,7 +513,7 @@ function createApp({
     }
   });
 
-  app.patch('/api/sessions/:id', requireApiAuth, async (req, res) => {
+  app.patch('/api/sessions/:id', requireApiMutation, async (req, res) => {
     try {
       const session = await sessionsService.rescheduleSession(req.session.user.id, req.params.id, req.body);
       return res.json(session);
@@ -498,7 +522,7 @@ function createApp({
     }
   });
 
-  app.delete('/api/sessions/:id', requireApiAuth, async (req, res) => {
+  app.delete('/api/sessions/:id', requireApiMutation, async (req, res) => {
     try {
       await sessionsService.cancelSession(req.session.user.id, req.params.id);
       return res.status(204).end();
@@ -507,7 +531,7 @@ function createApp({
     }
   });
 
-  app.post('/api/model/suggestions', requireApiAuth, asyncRoute(async (req, res) => {
+  app.post('/api/model/suggestions', requireApiMutation, asyncRoute(async (req, res) => {
     if (process.env.GEMINI_API_KEY) {
       const releaseUserRequest = reserveModelUser(req.session.user.id);
       if (!releaseUserRequest || !reserveModelGlobal('all')) {
@@ -523,7 +547,7 @@ function createApp({
     return res.json(result);
   }));
 
-  app.delete('/api/groups/:id', requireApiAuth, async (req, res) => {
+  app.delete('/api/groups/:id', requireApiMutation, async (req, res) => {
     try {
       await groupsService.deleteGroup(req.session.user.id, req.params.id);
       return res.status(204).end();

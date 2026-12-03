@@ -78,7 +78,7 @@ function editGroup(group) {
 
 async function removeGroup(group) {
   try {
-    const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' });
+    const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}`, { method: 'DELETE', headers: { 'X-StudySync-Request': '1' } });
     if (!response.ok) throw new Error(await responseError(response));
     showStatus(groupStatus, `${group.name} was deleted.`, 'success');
     await loadGroups();
@@ -89,7 +89,7 @@ async function removeGroup(group) {
 
 async function joinGroup(group) {
   try {
-    const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST' });
+    const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST', headers: { 'X-StudySync-Request': '1' } });
     if (!response.ok) throw new Error(await responseError(response));
     showStatus(groupStatus, `Joined ${group.name}.`, 'success');
     await loadGroups();
