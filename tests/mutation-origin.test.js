@@ -60,6 +60,26 @@ test('R4 authenticated join rejects foreign and sibling origins before the servi
   assert.equal((await invoke(app, 'POST', path, {}, {})).status, 401);
 });
 
+test('every API mutation uses the origin check before processing authenticated requests', async () => {
+  const app = createApp();
+  const mutations = [
+    ['POST', '/api/groups'],
+    ['POST', '/api/groups/:id/join'],
+    ['PATCH', '/api/groups/:id'],
+    ['DELETE', '/api/groups/:id'],
+    ['POST', '/api/groups/:id/sessions'],
+    ['PATCH', '/api/sessions/:id'],
+    ['DELETE', '/api/sessions/:id'],
+    ['POST', '/api/model/suggestions'],
+  ];
+  for (const [method, path] of mutations) {
+    const headers = { origin: 'https://sibling.example.test', 'sec-fetch-site': 'same-site' };
+    const response = await invoke(app, method, path, headers, { user: { id: 1 } });
+    assert.equal(response.status, 403, method + ' ' + path);
+    assert.deepEqual(response.body, { error: 'Request must originate from StudySync.' });
+  }
+});
+
 test('R4 logout rejects an untrusted source without destroying the session', async () => {
   const app = createApp();
   let destroyed = 0;

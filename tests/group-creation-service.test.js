@@ -10,9 +10,11 @@ const { ValidationError, ConflictError } = require('../src/errors');
 
 test('group creation validates its name and translates persistence errors at the service boundary', async (t) => {
   const persist = t.mock.method(db, 'createGroup', async (input) => ({ id: 1, ...input }));
-  await assert.rejects(groups.createGroup({ name: '   ', ownerId: 1 }), {
-    name: ValidationError.name, message: 'Group name is required.',
-  });
+  for (const name of ['', '   ']) {
+    await assert.rejects(groups.createGroup({ name, ownerId: 1 }), {
+      name: ValidationError.name, message: 'Group name is required.',
+    });
+  }
   assert.equal(persist.mock.callCount(), 0);
 
   const created = await groups.createGroup({ name: '  Study  ', ownerId: 1, courseId: 2 });
