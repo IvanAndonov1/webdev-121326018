@@ -74,3 +74,45 @@ test('R5 malformed MCP envelopes and fields return safe invalid params errors', 
   }
   assert.deepEqual(mcp.calls, []);
 });
+
+test('trusted stdio identity is bound to the process and keeps credentials out of calls', async () => {
+  const mcp = server({ MCP_STDIO_USER_ID: '2', MCP_TOKENS: 'fixture-one:1' });
+  const tools = (await mcp.send('tools/list')).result.tools.slice(2);
+  assert.equal(tools.length, 4);
+  assert.ok(tools.every(({ inputSchema }) => !Object.hasOwn(inputSchema.properties, 'token')));
+  for (const [name, args] of [
+    ['list_groups', undefined],
+    ['join_group', { groupId: 1 }],
+    ['list_sessions', { groupId: 1 }],
+    ['schedule_session', { groupId: 1, ...interval }],
+  ]) {
+    const reply = await mcp.call(name, args);
+    assert.equal(reply.result.isError, false);
+    assert.deepEqual(JSON.parse(reply.result.content[0].text), { user: 2 });
+  }
+  assert.equal(mcp.calls.length, 4);
+  const denied = await mcp.call('list_groups', { token: 'fixture-one', userId: 1 });
+  assert.equal(denied.error?.code, -32602);
+  assert.doesNotMatch(JSON.stringify(denied), /fixture-one/);
+  assert.equal(mcp.calls.length, 4);
+});
+
+test('legacy token maps preserve multiple identities and caller arguments cannot elevate privileges', async () => {
+  const mcp = server({ MCP_TOKENS: 'fixture-one:1,fixture-two:2' });
+  for (const [token, user] of [['fixture-one', 1], ['fixture-two', 2]]) {
+    const reply = await mcp.call('list_groups', { token, userId: 99 });
+    assert.deepEqual(JSON.parse(reply.result.content[0].text), { user });
+  }
+  const denied = await mcp.call('schedule_session', {
+    token: 'fixture-one', userId: 2, groupId: 1, ...interval,
+  });
+  assert.equal(denied.result.isError, true);
+  assert.match(denied.result.content[0].text, /Only owners/);
+
+  for (const env of [{}, { MCP_STDIO_USER_ID: 'invalid', MCP_TOKENS: 'fixture-one:1' }]) {
+    const rejected = server(env);
+    const reply = await rejected.call('list_groups', { token: 'fixture-one' });
+    assert.equal(reply.result.isError, true);
+    assert.deepEqual(rejected.calls, []);
+  }
+});

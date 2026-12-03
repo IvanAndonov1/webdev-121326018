@@ -9,6 +9,12 @@ const lectures = JSON.parse(
 );
 
 
+// The launcher authenticates the user before dedicating a stdio process to them.
+const boundUser = process.env?.MCP_STDIO_USER_ID;
+const boundUserId = typeof boundUser === 'string' && /^[1-9]\d*$/.test(boundUser)
+  ? Number(boundUser)
+  : NaN;
+
 const SUPPORTED_PROTOCOL_VERSION = '2025-11-25';
 
 const SERVER_INFO = {
@@ -25,6 +31,7 @@ const tokenField = { type: 'string', minLength: 1, maxLength: 4096 };
 const groupIdField = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
 function projectInput(properties = {}, required = []) {
+  if (boundUser !== undefined) return { type: 'object', properties, required };
   return {
     type: 'object',
     properties: { token: tokenField, ...properties },
@@ -58,7 +65,7 @@ function getTools() {
     },
     {
       name: 'list_groups',
-      description: 'Lists StudySync study groups for an authenticated MCP bearer token.',
+      description: 'Lists StudySync study groups for the authenticated MCP user.',
       inputSchema: projectInput(),
     },
     {
@@ -87,6 +94,7 @@ function getTools() {
 
 
 
+const projectToolNames = new Set(['list_groups', 'join_group', 'list_sessions', 'schedule_session']);
 const tools = getTools();
 const toolInputs = new Map(tools.map((tool) => [tool.name, tool.inputSchema]));
 
@@ -149,6 +157,8 @@ function rpcError(id, code, message) {
 
 
 function resolveUserId(token) {
+  if (boundUser !== undefined) return Number.isSafeInteger(boundUserId) ? boundUserId : null;
+
   if (!token || typeof token !== 'string') return null;
   const mappings = process.env.MCP_TOKENS || '';
   for (const mapping of mappings.split(',')) {
@@ -156,12 +166,12 @@ function resolveUserId(token) {
     if (separator < 1) continue;
     if (mapping.slice(0, separator) === token) {
       const userId = Number(mapping.slice(separator + 1));
-      if (Number.isInteger(userId) && userId > 0) return userId;
+      if (Number.isSafeInteger(userId) && userId > 0) return userId;
     }
   }
   const singleToken = process.env.MCP_TOKEN || '';
   const singleUser = Number(process.env.MCP_USER_ID || 0);
-  if (singleToken && singleToken === token && Number.isInteger(singleUser) && singleUser > 0) return singleUser;
+  if (singleToken && singleToken === token && Number.isSafeInteger(singleUser) && singleUser > 0) return singleUser;
   return null;
 }
 
@@ -169,6 +179,15 @@ async function callTool(id, name, args = {}) {
   const schema = toolInputs.get(name);
   if (!schema) return rpcError(id, -32602, 'Unknown tool.');
   if (!validToolInput(schema, args)) return rpcError(id, -32602, 'Invalid tool arguments.');
+
+  let userId;
+  if (projectToolNames.has(name)) {
+    if (boundUser !== undefined && Number.isSafeInteger(boundUserId) && Object.hasOwn(args, 'token')) {
+      return rpcError(id, -32602, 'Process-bound MCP tools do not accept a token argument.');
+    }
+    userId = resolveUserId(args.token);
+    if (!userId) return toolResponse(id, 'Unauthorized: authenticated MCP identity required.', true);
+  }
 
   switch (name) {
     case 'find_lecture': {
@@ -197,8 +216,6 @@ async function callTool(id, name, args = {}) {
     }
 
     case 'list_groups': {
-      const userId = resolveUserId(args.token);
-      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
         const groupsService = require('../src/services/groups');
         const groups = await groupsService.getUserGroups(userId);
@@ -209,8 +226,6 @@ async function callTool(id, name, args = {}) {
     }
 
     case 'join_group': {
-      const userId = resolveUserId(args.token);
-      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
         const groupsService = require('../src/services/groups');
         const membership = await groupsService.joinGroup(userId, args.groupId);
@@ -221,8 +236,6 @@ async function callTool(id, name, args = {}) {
     }
 
     case 'list_sessions': {
-      const userId = resolveUserId(args.token);
-      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
         const sessionsService = require('../src/services/sessions');
         const sessions = await sessionsService.getUpcomingSessions(userId, args.groupId);
@@ -233,8 +246,6 @@ async function callTool(id, name, args = {}) {
     }
 
     case 'schedule_session': {
-      const userId = resolveUserId(args.token);
-      if (!userId) return toolResponse(id, 'Unauthorized: valid MCP bearer token required.', true);
       try {
         const sessionsService = require('../src/services/sessions');
         const session = await sessionsService.scheduleSession(userId, args.groupId, {
