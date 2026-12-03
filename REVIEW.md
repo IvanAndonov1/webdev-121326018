@@ -19,9 +19,9 @@ The original IDs are scoped to each agent. Numbers in the original-report column
 | R3 | Second agent initial 2 | MCP interoperability, medium | `mcp-server/server.js:229–240` | Unsupported version echoed | Initialize fixtures exercise unsupported and invalid inputs | Fixed with explicit negotiation | `bd4ebe6` / `6b79cd1` |
 | R4 | Second agent initial 1 | CSRF defense gap, medium | `src/app.js:180, 355–372, 443–450, 483–524` | Conditional CSRF risk | Synthetic session requests establish missing origin enforcement. Browser cookie delivery was unverified. | Added origin protection. Live-browser exploitation remains unverified. | `e57dfff` / `b468003` |
 | R5 | Gemini 3, input validation | MCP input validation, medium | `mcp-server/server.js:48–82, 181–212, 251–256` | Runtime validation gap | Malformed calls reach the old handler and the regression checks rejection before service invocation | Fixed at tool boundary | `b3b24a8` / `cb51f95` |
-| R6 | No matching external item in the supplied reports | Diagnostics, low | `src/app.js:36–42, 526–532` | Follow-up remediation finding | Injected unexpected deletion error checks log metadata | Fixed request context | `e7aa891` / `9a2ffa7` |
+| R6 | Gemini 4, DELETE error diagnostics | Diagnostics, low | `src/app.js:36–42, 526–532` | Missing request context in DELETE error handler | Injected unexpected deletion error checks log metadata | Fixed request context | `e7aa891` / `9a2ffa7` |
 | — | Gemini 3, token exposure | Credential handling, conditional | `mcp-server/server.js:48–82, 125–140, 169–207` | Exposure risk and validation gap in one item | Legacy tokens are arguments visible to clients. No actual disclosure was evidenced. | Added process-bound option. Legacy exposure risk remains. | Compatibility tests and implementation in `cfade1c` |
-| — | Gemini 4 | Architecture, low | `src/app.js:422–440` | Confirmed service bypass | POST handler called persistence and translated errors directly | Routed through the service and moved policy there | Route wiring in `72a1f98`; service refactor and tests in `1fbf7cf`, expanded tests in `83960e6` |
+| — | Gemini 4, group creation service boundary | Architecture, low | `src/app.js:422–440` | Confirmed service bypass | POST handler called persistence and translated errors directly | Routed through the service and moved policy there | Route wiring in `72a1f98`; service refactor and tests in `1fbf7cf`, expanded tests in `83960e6` |
 | — | Gemini 5 | Stored XSS hypothesis, severity unsubstantiated | `public/groups.js:108–122, 218–228`; `public/sessions.js:70–79` | Investigated false positive | The cited values enter text nodes | Disputed for the cited renderers | Existing source and UI/model coverage |
 | — | Gemini 6 | Cross-user authorization hypothesis, severity unsubstantiated | `src/services/groups.js:23–72`; `src/services/sessions.js:17–65` | Investigated false positive | Ownership, membership, and creator checks plus acceptance tests | Disputed for the cited operations | Existing AC-13, AC-22, AC-25, AC-26, AC-32 tests |
 | — | Second agent initial 3 | MCP authentication hypothesis, severity unsubstantiated | `mcp-server/server.js:125–140, 169–212` | Unauthenticated project-tool access claim | Unmapped callers are rejected before project services | False positive for project tools. Lecture tools are public. | Existing AC-9/AC-30 test plus `cfade1c` compatibility tests |
@@ -65,7 +65,7 @@ The token observation identifies exposure risk. The evidence contains no observe
 
 ### R6 — DELETE error diagnostics
 
-Confirmed by “R6 unexpected group DELETE errors log the method and route template” in `tests/group-delete-logging.test.js:11`. It injects a group deletion failure. The baseline handler omitted the request when calling `sendDomainError`. The fix passes it so an unexpected failure includes the HTTP method and route template in sanitized diagnostics. The generic HTTP 500 response is preserved (`src/app.js:36–42,543–549` at the final revision).
+Gemini identified the missing request context in finding 4. The defect was confirmed by “R6 unexpected group DELETE errors log the method and route template” in `tests/group-delete-logging.test.js:11`. It injects a group deletion failure. The baseline handler omitted the request when calling `sendDomainError`. The fix passes it so an unexpected failure includes the HTTP method and route template in sanitized diagnostics. The generic HTTP 500 response is preserved (`src/app.js:36–42,543–549` at the final revision).
 
 Test `e7aa89179ceffc15eb9f75f6c3d43f2f0201cf6f` → fix `9a2ffa7150fb257c0639970405b661b68ffdb5fa`. [Second RED][red2] · [Second GREEN][green2]
 
@@ -82,18 +82,18 @@ Gemini's architecture observation was confirmed. R1 introduced the route-to-serv
 
 ## 4. Точност по прегледи
 
-The denominator for each pass is its six reported items. Each item occupies one category based on the verified result. Gemini's compound item 3 is counted once as a confirmed validation defect, with the credential handling observation recorded separately in sections 2 and 3. The second pass's initial CSRF item is counted as a confirmed missing defense, with the live-browser claim left conditional. The model prompt injection and SSRF claims occupy one unresolved item because they were reported together. Agreement across the two agents counts once per agent for each independently reported defect.
+The denominator for each pass is its six original reported items. Each item occupies one category. A compound item counts once as a confirmed-defect item when at least one of its observations is a confirmed defect. Gemini item 3 qualifies through the runtime validation gap, and item 4 qualifies through the DELETE diagnostics defect. The credential handling risk in item 3 and the architectural observation in item 4 are documented in the findings table and replies without adding items to the tally. The second pass's initial CSRF item is counted as a confirmed missing defense, with the live-browser claim left conditional. The model prompt injection and SSRF claims occupy one unresolved item because they were reported together. Agreement across the two agents counts once per agent for each independently reported defect.
 
-| External pass | Confirmed defects | Architectural observations | False positives | Unresolved hypotheses | Confirmed defects / reported items |
+| External pass | Items with confirmed defects | Architecture-only items | False positives | Unresolved hypotheses | Confirmed-defect items / reported items |
 | --- | --- | --- | --- | --- | --- |
-| Gemini, six items from the source export | 3 (atomicity, stale responses, argument validation) | 1 (group service boundary) | 2 (stored XSS, cross-user bypass) | 0 | 3/6 (50%) |
+| Gemini, six items from the source export | 4 (atomicity, stale responses, argument validation, DELETE diagnostics) | 0 | 2 (stored XSS, cross-user bypass) | 0 | 4/6 (66.7%) |
 | Second agent, four initial plus two supplementary items | 4 (missing origin protection, protocol negotiation, atomicity, stale responses) | 0 | 1 (unauthenticated project-tool access) | 1 (model prompt injection / SSRF) | 4/6 (66.7%) |
 
 The second agent's initial report contributes two confirmed defects out of four items. Its supplementary report contributes two out of two. These ratios describe confirmed defects in the external StudySync reviews. They do not measure validated exploits or the precision of my future review of the assigned colleague project.
 
 ## 5. Потвърдени проблеми, които никой агент не откри
 
-R6 is a confirmed additional diagnostics defect absent from both supplied external finding lists. The baseline call site, the `test(R6)` regression, the `fix(R6)` diff, and the remediation notes establish the defect and its correction. They do not establish who first discovered it or whether that discovery was independent and occurred after both agents completed their reviews. No additional finding can therefore be credited as a verified independent discovery after both reviews. R6 is documented as follow-up remediation with discovery provenance unknown.
+Gemini finding 4 included the missing DELETE request context tracked as R6. The baseline call site, regression, and fix establish the defect and its correction. No additional finding discovered independently after both agent reviews can be established from the available evidence.
 
 ## 6. My assigned peer-project review: PENDING
 
