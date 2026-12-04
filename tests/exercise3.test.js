@@ -100,7 +100,7 @@ test.afterEach(async () => {
   await db.resetDatabase();
 });
 
-test('AC-19 duplicate and AC-20 capacity membership rules are enforced', async () => {
+test('AC-19 membership creation and AC-20 and AC-21 membership conflicts are enforced', async () => {
   const demo = await db.getUserByEmail('demo@studysync.local');
   const mentor = await db.getUserByEmail('mentor@studysync.local');
   const group = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Exam Revision'");
@@ -132,13 +132,23 @@ test('AC-19 duplicate and AC-20 capacity membership rules are enforced', async (
   assert.equal(count.rows[0].count, 1);
 });
 
-test('AC-21 HTTP duplicate joins and unauthenticated membership requests return required statuses', async () => {
+test('AC-19, AC-20 and AC-21 HTTP joins enforce membership creation, duplicates and capacity', async () => {
   await request(app).post('/api/groups/1/join').expect(401);
   const demo = request.agent(app);
   await login(demo, 'demo@studysync.local', 'demo123');
-  const group = await db.pool.query("SELECT id FROM study_groups WHERE name = 'Exam Revision'");
-  await demo.post(`/api/groups/${group.rows[0].id}/join`).set('X-StudySync-Request', '1').expect(201);
-  await demo.post(`/api/groups/${group.rows[0].id}/join`).set('X-StudySync-Request', '1').expect(409);
+  const { rows: [{ id: groupId }] } = await db.pool.query(
+    "UPDATE study_groups SET max_members = 1 WHERE name = 'Exam Revision' RETURNING id",
+  );
+  const joinPath = `/api/groups/${groupId}/join`;
+  await demo.post(joinPath).set('X-StudySync-Request', '1').expect(409, { error: 'This study group is full.' });
+  const full = await db.pool.query('SELECT COUNT(*)::int AS count FROM group_memberships WHERE group_id = $1', [groupId]);
+  assert.equal(full.rows[0].count, 1);
+
+  await db.pool.query('UPDATE study_groups SET max_members = 2 WHERE id = $1', [groupId]);
+  await demo.post(joinPath).set('X-StudySync-Request', '1').expect(201);
+  await demo.post(joinPath).set('X-StudySync-Request', '1').expect(409, { error: 'You are already a member of this study group.' });
+  const joined = await db.pool.query('SELECT COUNT(*)::int AS count FROM group_memberships WHERE group_id = $1', [groupId]);
+  assert.equal(joined.rows[0].count, 2);
 });
 
 test('AC-18 destructive test resets are restricted to a dedicated test database', async () => {

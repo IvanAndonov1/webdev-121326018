@@ -1,12 +1,12 @@
 # Readiness report: StudySync
 
-StudySync is deployed on Render with Neon PostgreSQL. The project owner has reported manual production verification of the deployment, Neon, Google OAuth, Gemini, CI, persistence across redeploy, and Render rollback. Additional Chrome DevTools and keyboard-accessibility checks were completed on December 2, 2026. The UI checklist now contains twelve verified items and five documented gaps. Remaining verification limitations are listed in section 7.
+StudySync is deployed on Render with Neon PostgreSQL. The project owner has reported manual production verification of the deployment, Neon, Google OAuth, Gemini, CI, persistence across redeploy, and Render rollback. The December 4 Chromium audit verified the three target widths, rendered text contrast, and control sizes. See the [UI checklist](docs/UI.md) for measurements and section 7 for verification gaps.
 
 ## 1. Live URL and how to verify it
 
 Open [StudySync on Render](https://webdev-121326018.onrender.com) to view the sign-in page. The [health endpoint](https://webdev-121326018.onrender.com/health) should return HTTP 200 with `{"status":"ok","db":"ok"}` when PostgreSQL is ready.
 
-**How I checked:** compared the owner-provided deployment URL with `course.json`. The Exercise 4 checker attempted the public health and HTML requests. Both failed from this workspace, and a direct retry reported DNS resolution error `EAI_AGAIN`. The checker skipped title validation because it received no HTML. Repeat the public checks from a network that can resolve the Render hostname.
+**How I checked:** the December 4, 2026 audit ran `node checks/ex4.mjs` from the workspace. Its HTTPS health, HTML, and title checks passed. A direct health request returned `{"status":"ok","db":"ok"}`. Earlier workspace requests had encountered a DNS error.
 
 ## 2. Environment variables
 
@@ -21,6 +21,7 @@ Open [StudySync on Render](https://webdev-121326018.onrender.com) to view the si
 | `GOOGLE_CLIENT_SECRET` | Optional as a pair | OAuth client credential. | Google Cloud OAuth client; enter only in Render settings. | Yes |
 | `GEMINI_API_KEY` | Optional | Enables hosted study suggestions; deterministic fallback works without it. | Provider key supplied through Render settings. | Yes |
 | `MODEL_NAME` | Optional | Selects the model; defaults to `gemini-3.5-flash-lite`. | Optional deployment setting; otherwise the application default. | No |
+| `MCP_STDIO_USER_ID` | Optional, MCP process only | Binds an isolated stdio process to one authenticated StudySync user. | Trusted launcher after authenticating the user. | No |
 | `MCP_TOKEN` | Optional; MCP process only | Legacy token input for local StudySync project tools. | Local MCP client/operator configuration. | Yes |
 | `MCP_USER_ID` | Optional; MCP process only | User ID associated with `MCP_TOKEN`. | Local StudySync database/operator configuration. | No |
 | `MCP_TOKENS` | Optional; MCP process only | Token-to-user mappings for StudySync project tools. | Local MCP process configuration. | Yes |
@@ -54,18 +55,18 @@ The project owner reports that a Render rollback was manually tested and complet
 
 ## 4. Four states of one screen
 
-Study Sessions has screenshot evidence for all four states. The empty and error captures show earlier copy. The current copy was verified with stubbed requests.
+Study Sessions has screenshot evidence for all four states. The error capture shows the current message. The empty screenshot shows earlier copy, and a browser test verified the current owner guidance.
 
 | State | Evidence |
 |---|---|
 | Loading | [Initial group-list request](docs/ui/slow.png). A pending fetch stub also showed the Sessions list loading indicator. |
 | Empty | [Empty Sessions after cancellation](docs/ui/empty.png) shows “No upcoming sessions for this group yet.” An empty response stub also verified the current next-step copy for owners and members. |
-| Error | [Earlier failed Sessions request](docs/ui/error.png) shows “Failed to fetch.” A rejected fetch stub verified the current working-tree message “Sessions could not be loaded. Please try again.” An updated browser capture is pending. |
+| Error | [Current Sessions error](docs/ui/error.png) shows “Sessions could not be loaded. Please try again.” Chromium reproduced it by aborting the selected group’s sessions request at 380 CSS pixels. |
 | Success | [Scheduling confirmation](docs/ui/success.png) shows “Session scheduled.” and the populated Upcoming sessions list. |
 
-**How I checked:** opened the supplied PNGs and exercised the Sessions list handlers with a stubbed DOM and fetch. See the [UI checklist](docs/UI.md) for the other screens and remaining browser checks.
+**How I checked:** reviewed the supplied captures and exercised the Sessions list in Chromium with delayed, empty, aborted and successful requests. See the [UI checklist](docs/UI.md) for the other screens and remaining browser checks.
 
-Additional UI verification on December 2, 2026: The project owner manually verified the complete keyboard-only workflow, visible keyboard focus, and visually stable page loading. Chrome DevTools audits on Study Groups and Study Sessions at 400px and 768px detected no horizontal overflow, viewport-escaping elements, undersized visible touch targets, missing visible form labels, or low-contrast candidates. Exact 380px and 1280px coverage and the 100ms loading-timing requirement were not verified.
+Additional UI verification on December 2, 2026: The project owner manually verified the complete keyboard-only workflow, visible keyboard focus, and visually stable page loading. Chrome DevTools audits on Study Groups and Study Sessions at 400px and 768px detected no horizontal overflow, viewport-escaping elements, undersized visible touch targets, missing visible form labels, or low-contrast candidates. The December 4 audit extended the rendered checks to 380, 768 and 1280 CSS pixels on all three screens.
 
 ## 5. Request waterfall
 
@@ -114,7 +115,7 @@ The navigation recorded 3 requests including the document and 0 API requests. Th
 - `.dockerignore` excludes local environment files, and the container runs as the non-root `node` user.
 - CI is configured for tests, coverage, MCP conformance, Exercise 2/3 checks, and Docker image builds. The owner reported verifying CI for the deployed revision.
 
-**How I checked:** local automated tests, configuration tests, migration tests on a dedicated local PostgreSQL database, Docker checks, and the Exercise 1–3 checkers. The owner separately reported verifying hosted OAuth and Neon.
+**How I checked:** local automated tests, configuration tests, migration tests on a dedicated local PostgreSQL database, Docker checks, and the Exercise 1–3 checkers. The owner separately reported verifying hosted OAuth and Neon. The December 4 audit confirmed that the [GitHub Actions run for the starting revision](https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47371581799) passed all four jobs. An actionlint check of the workflow and a redacted Gitleaks scan of reachable history also passed.
 
 ## 7. Known gaps, ranked by risk
 
@@ -122,8 +123,8 @@ The navigation recorded 3 requests including the document and 0 API requests. Th
 |---|---|---|
 | **High — database restore rehearsal** | Open | The project owner reports a successful Render rollback in 11.3 seconds, followed by restoration to the intended application version. A Neon database backup/restore rehearsal remains unverified. |
 | **High — model data handling and billing** | Open | Confirm the active provider tier and data-handling settings. The owner verified model output. |
-| **Medium — browser and accessibility checks** | Partially verified | On December 2, 2026, the project owner completed a manual keyboard-only application workflow and confirmed visible keyboard focus. A Chrome DevTools audit on Study Groups and Study Sessions at 400px and 768px found no horizontal overflow, elements extending beyond the viewport, undersized visible touch targets, missing visible form labels, or low-contrast candidates. The Study Groups production request waterfall was measured; this does not establish a final visual paint or cold-start time. Remaining gaps: verify 380px and 1280px on all relevant pages, measure the approximately 100ms loading-feedback requirement, and complete any required screen-reader and comprehensive rendered contrast/touch-target checks. |
-| **Medium — UI implementation and evidence** | Open | The project owner manually confirmed that pages remain visually stable during loading. This does not constitute a numeric CLS measurement. The Sessions workspace still has no reserved footprint, so its loading-space reservation is not established. The screenshot showing the earlier Study Sessions error message still needs replacement with a capture of the current friendlier message. See [the checklist](docs/UI.md). |
+| **Medium — browser and accessibility checks** | Partially verified | Chromium verified responsive layout, rendered contrast, touch targets, and all 11 accessible input names. The project owner previously completed a keyboard-only workflow. A human screen-reader pass and repeatable first-render loading timing remain open. |
+| **Medium — Sessions loading-space reservation** | Partially verified | The project owner observed stable loading. The audit moved the selected-group loading indicator next to the selector and captured the current error message. The Sessions list still needs a layout shift measurement of its reserved footprint. |
 | **Medium — live two-account authorization check** | Open | Code review and automated tests cover unauthenticated `401` responses and ownership-based deletion, including rejection of another user's deletion attempt. A separate live two-account deletion test was not performed because a second production test account was unavailable. |
 | **Medium — local account onboarding** | Open | Google sign-in is the self-service path for new users. Local accounts require provisioning. |
 
@@ -143,6 +144,6 @@ The service has a five-second timeout and falls back on missing keys, provider e
 
 ## 9. MCP
 
-The original Exercise 1 lecture MCP server remains separate. StudySync project tools map configured bearer tokens to server-side user IDs and call the shared services. MCP is not deployed or publicly exposed; `MCP_TOKEN`, `MCP_USER_ID`, and `MCP_TOKENS` are not needed by the web container.
+The original Exercise 1 lecture MCP server remains separate. StudySync project tools call the shared services using an identity bound by a trusted launcher through `MCP_STDIO_USER_ID` or resolved from configured legacy bearer mappings. MCP runs locally over stdio. The web container requires none of the MCP identity settings.
 
 **How I checked:** the Exercise 1 protocol conformance checker passed 12/12; Exercise 3 MCP integration checks passed 18/18. No public MCP endpoint or production token was created.

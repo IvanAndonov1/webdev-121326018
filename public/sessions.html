@@ -30,7 +30,10 @@
         <p id="groups-error" class="status error-box" role="alert" hidden></p>
 
         <div id="session-workspace" hidden>
-          <label for="selected-group">Study group</label>
+          <div class="session-group-header">
+            <label for="selected-group">Study group</label>
+            <p id="sessions-loading" class="status" role="status" hidden>Loading sessions…</p>
+          </div>
           <select id="selected-group" name="groupId"></select>
           <p id="owner-guidance" class="demo-box" hidden>
             Group members can view upcoming sessions. Only the group owner can schedule a session.
@@ -60,7 +63,6 @@
 
             <section aria-labelledby="upcoming-title">
               <h2 id="upcoming-title">Upcoming sessions</h2>
-              <p id="sessions-loading" class="status" role="status" hidden>Loading sessions…</p>
               <p id="sessions-empty" class="empty-state" hidden>No upcoming sessions for this group yet.</p>
               <p id="sessions-error" class="status error-box" role="alert" hidden></p>
               <ul id="sessions-list" class="list-reset" aria-live="polite"></ul>

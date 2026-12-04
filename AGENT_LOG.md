@@ -192,3 +192,9 @@ The only additional implementation choices were closely scoped to the approved E
 - Moved group creation validation and error translation into the groups service. Added shared origin checks for authenticated mutations and logout, process-bound stdio authentication with legacy MCP compatibility, MCP argument validation, and sanitized DELETE route context.
 - Verified the previous branch GREEN run through GitHub. The shell could not resolve GitHub for the new push, and the connector's write action was blocked by the session's approval policy. A disposable loopback PostgreSQL instance could not bind under the sandbox, leaving the full suite and coverage gates unverified locally.
 - Recorded the compatibility and security limits in `docs/ex5-peer-remediation.md`. The synthetic mutation test proves what the handler did with an attached session. It does not demonstrate a browser exploit.
+
+## 2026-12-04 · Final submission audit
+
+- Installed locked dependencies and verified the test suite against a new loopback-only PostgreSQL cluster. Checked the course gates, CI workflow syntax, hosted health and sign-in HTML, and the published CI result for the starting revision.
+- Used Playwright, Chromium and axe-core to measure responsive layout, feedback latency, rendered contrast, accessible names and touch targets. Kept pending feedback visible for group and session actions, corrected pressed-link contrast, enlarged the date/time picker triggers, and restored the course prompt after group editing.
+- Added a full-group HTTP 409 and membership-count assertion to the existing acceptance tests and corrected the AC-19 through AC-21 evidence mapping. Updated the UI and readiness evidence and retained the assigned peer review as pending.

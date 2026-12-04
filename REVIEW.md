@@ -121,7 +121,7 @@ CI verification is at job level. Individual failing assertions are described by 
 
 The architecture still mixes service-backed routes with direct database helpers. Trusted-process MCP identity relies on an authenticating launcher and isolated stdio. Legacy clients retain bearer arguments. The origin policy relies on correct deployment origin configuration and applies alongside session authentication.
 
-The local `node checks/ex5.mjs` run passed 16/16 structural checks, including its `DEFENSE.md` heuristic. The university deliverable remains incomplete. The assigned peer-project review and the student's personally written `DEFENSE.md` still need to be completed before submission and defence. The structural checker cannot verify that a real assigned review took place or that the student authored the defence answers.
+The local `node checks/ex5.mjs` run passed 16/16 structural checks, including its `DEFENSE.md` heuristic. The assigned peer-project review remains incomplete. Defence notes are now present in `DEFENSE.md`. The student still needs to confirm that the notes reflect their own explanations and prepare to demonstrate them. The structural checker verifies the document and test-first history.
 
 [red1]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47180561094
 [green1]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47181274394

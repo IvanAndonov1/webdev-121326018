@@ -33,6 +33,8 @@ function stopEditing() {
   groupSubmit.textContent = 'Create group';
   groupEditCancel.hidden = true;
   courseSelect.disabled = false;
+  courseSelect.value = '';
+  groupSubmit.disabled = !courseSelect.value;
   groupStatus.textContent = 'Choose a course and create a group, or join an existing one.';
   groupStatus.className = 'status';
 }
@@ -76,7 +78,9 @@ function editGroup(group) {
   groupForm.elements.name.focus();
 }
 
-async function removeGroup(group) {
+async function removeGroup(group, button) {
+  button.disabled = true;
+  button.textContent = 'Deleting group…';
   try {
     const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}`, { method: 'DELETE', headers: { 'X-StudySync-Request': '1' } });
     if (!response.ok) throw new Error(await responseError(response));
@@ -84,10 +88,15 @@ async function removeGroup(group) {
     await loadGroups();
   } catch (error) {
     showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to delete this group.', 'error-box');
+  } finally {
+    button.textContent = `Delete ${group.name}`;
+    button.disabled = false;
   }
 }
 
-async function joinGroup(group) {
+async function joinGroup(group, button) {
+  button.disabled = true;
+  button.textContent = 'Joining group…';
   try {
     const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST', headers: { 'X-StudySync-Request': '1' } });
     if (!response.ok) throw new Error(await responseError(response));
@@ -95,6 +104,9 @@ async function joinGroup(group) {
     await loadGroups();
   } catch (error) {
     showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to join this group.', 'error-box');
+  } finally {
+    button.textContent = `Join ${group.name}`;
+    button.disabled = false;
   }
 }
 
@@ -132,13 +144,13 @@ function renderGroups(groups) {
       deleteButton.type = 'button';
       deleteButton.className = 'secondary-button';
       deleteButton.textContent = `Delete ${group.name}`;
-      deleteButton.addEventListener('click', () => removeGroup(group));
+      deleteButton.addEventListener('click', () => removeGroup(group, deleteButton));
       actions.append(editButton, deleteButton);
     } else if (!group.is_member) {
       const joinButton = document.createElement('button');
       joinButton.type = 'button';
       joinButton.textContent = `Join ${group.name}`;
-      joinButton.addEventListener('click', () => joinGroup(group));
+      joinButton.addEventListener('click', () => joinGroup(group, joinButton));
       actions.appendChild(joinButton);
     }
     if (actions.childElementCount) item.appendChild(actions);

@@ -42,6 +42,14 @@ body {
   min-height: 100vh;
 }
 
+:where(a) {
+  color: var(--primary);
+}
+
+:where(a:visited, a:active) {
+  color: var(--primary-dark);
+}
+
 button, input, textarea, select {
   font: inherit;
 }
@@ -126,6 +134,14 @@ input, textarea, select {
   border-radius: 0.5rem;
   background: var(--card);
   color: var(--text);
+}
+
+input[type='datetime-local']::-webkit-calendar-picker-indicator {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  background-position: center;
+  background-size: 1rem;
 }
 
 button {
@@ -277,6 +293,17 @@ button.secondary-button:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--space-4);
+}
+
+.session-group-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.session-group-header .status {
+  margin: 0;
+  padding: 0;
 }
 
 .actions,

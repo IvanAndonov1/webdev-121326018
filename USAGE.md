@@ -48,3 +48,7 @@ Codex added and ran regression tests, implemented the three fixes, and ran local
 ## 2026-12-03 · Exercise 5 peer-review follow-up
 
 Codex added test-first regressions, implemented the remaining five peer-review changes, and ran local tests and course checks. The checks used synthetic session fixtures and fake MCP services. No production database, real bearer token, or model request was used in testing. Session token counts, credits, and cost are unavailable.
+
+## 2026-12-04 · Final submission audit
+
+Codex ran repository and browser verification, made small frontend and documentation fixes, strengthened membership test evidence, and recorded submission blockers. Browser tests used disposable local data and the deterministic model fallback. Session token counts, credits and cost are unavailable.

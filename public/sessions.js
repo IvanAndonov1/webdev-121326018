@@ -94,7 +94,7 @@ async function loadSessions(groupId) {
         cancelButton.type = 'button';
         cancelButton.textContent = 'Cancel session';
         cancelButton.setAttribute('aria-label', `Cancel ${studySession.title}`);
-        cancelButton.addEventListener('click', () => cancelSession(studySession));
+        cancelButton.addEventListener('click', () => cancelSession(studySession, cancelButton));
         actions.append(editButton, cancelButton);
         item.appendChild(actions);
       }
@@ -129,7 +129,11 @@ function stopEditing() {
   editCancel.hidden = true;
 }
 
-async function cancelSession(studySession) {
+async function cancelSession(studySession, button) {
+  button.disabled = true;
+  button.textContent = 'Cancelling session…';
+  const originalLabel = button.getAttribute('aria-label');
+  button.setAttribute('aria-label', button.textContent);
   try {
     const response = await fetch(`/api/sessions/${encodeURIComponent(studySession.id)}`, {
       method: 'DELETE',
@@ -140,6 +144,10 @@ async function cancelSession(studySession) {
     await loadSessions(groupSelect.value);
   } catch (error) {
     showStatus(sessionStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to cancel this session.', 'error-box');
+  } finally {
+    button.textContent = 'Cancel session';
+    button.setAttribute('aria-label', originalLabel);
+    button.disabled = false;
   }
 }
 
@@ -194,6 +202,7 @@ sessionForm.addEventListener('submit', async (event) => {
     : `/api/groups/${encodeURIComponent(groupSelect.value)}/sessions`;
   const method = sessionId ? 'PATCH' : 'POST';
   sessionSubmit.disabled = true;
+  sessionSubmit.textContent = sessionId ? 'Saving changes…' : 'Scheduling session…';
   showStatus(sessionStatus, sessionId ? 'Saving session changes…' : 'Scheduling session…');
   try {
     const response = await fetch(url, {
@@ -213,6 +222,7 @@ sessionForm.addEventListener('submit', async (event) => {
   } catch (error) {
     showStatus(sessionStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to save the session. Please try again.', 'error-box');
   } finally {
+    sessionSubmit.textContent = sessionForm.dataset.sessionId ? 'Save changes' : 'Schedule session';
     sessionSubmit.disabled = false;
   }
 });

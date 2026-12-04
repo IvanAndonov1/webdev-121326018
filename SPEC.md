@@ -50,7 +50,7 @@ Study groups.
 - Stack: Node.js, Express, PostgreSQL, HTML, CSS, and a small browser script with no extra framework.
 - Screens: login page, protected study-groups page with course selection and group management, and protected study-session page.
 - Shared design tokens define spacing, color, typography, and card styles. Screens provide loading, empty, error, and success feedback.
-- The app uses visible focus styles, 44-pixel minimum interactive controls, labeled inputs, and safe text rendering for stored values. Actual viewport, contrast, keyboard, and assistive-technology checks remain manual.
+- The app uses visible focus styles, 44-pixel minimum interactive controls, labeled inputs, and safe text rendering for stored values. Browser measurements and keyboard evidence are recorded in [the UI checklist](docs/UI.md).
 
 ## Architecture
 - `server.js` boots the app and initializes the database schema.
@@ -69,7 +69,7 @@ Study groups.
 | Study groups | `src/app.js` protects and serves `public/groups.html`; `public/groups.js` fetches courses/groups and creates DOM nodes, assigning stored values through text properties rather than HTML interpolation. | Course selector and group list expose loading, empty, error, and success states; model suggestions have their own pending/fallback feedback. | Preserves a small no-framework client, safe rendering, and the existing group/course workflows. |
 | Study sessions | `src/app.js` protects and serves `public/sessions.html`; `public/sessions.js` fetches groups and upcoming sessions and builds interactive DOM elements. | Group/session loading, empty results, API failures, and successful scheduling/edit/cancel operations are surfaced in the page. | Separates session management from group discovery while reusing authenticated API and service-layer authorization. |
 
-These are code-derived rendering and state descriptions. Viewport measurements, rendered screenshots, keyboard-only checks, contrast measurements, and assistive-technology observations remain for manual review.
+The [UI checklist](docs/UI.md) records rendered viewport, contrast, keyboard and accessibility-tree evidence for these screens.
 
 ## Acceptance criteria
 - [AC-1] A registered student can sign in with a valid local email and password and is redirected to the study-groups page.
@@ -131,9 +131,9 @@ These are code-derived rendering and state descriptions. Viewport measurements, 
 | AC-16 | `tests/app.test.js` protected page and API authentication |
 | AC-17 | `tests/app.test.js` malicious HTML is treated as text |
 | AC-18 | `tests/app.test.js` database reset and repeatable setup |
-| AC-19 | `tests/exercise3.test.js` duplicate and capacity membership rules |
-| AC-20 | `tests/exercise3.test.js` duplicate and capacity membership rules |
-| AC-21 | `tests/exercise3.test.js` HTTP duplicate join and unauthenticated membership |
+| AC-19 | `tests/exercise3.test.js` successful HTTP and service joins create a membership |
+| AC-20 | `tests/exercise3.test.js` duplicate HTTP join returns 409 and preserves membership count |
+| AC-21 | `tests/exercise3.test.js` full-group HTTP join returns 409 and preserves membership count |
 | AC-22 | `tests/exercise3.test.js` owner-only scheduling and member visibility |
 | AC-23 | `tests/exercise3.test.js` overlap and boundary scheduling |
 | AC-24 | `tests/exercise3.test.js` invalid intervals and unauthenticated scheduling |
@@ -151,4 +151,4 @@ These are code-derived rendering and state descriptions. Viewport measurements, 
 - Passed criteria: StudySync has local sign-in, PostgreSQL-backed groups and memberships, protected browser/API flows, owner-authorized group editing/deletion and session scheduling, member access to upcoming sessions, creator authorization, model fallback, and real protocol-level MCP tools.
 - Stage 2 database preparation: migration 003 is covered against fresh and existing Exercise 3 schemas. Stage 3 behavioral tests exercise Google OAuth state/PKCE/nonce validation, verified-email linking, collisions, and PostgreSQL session persistence across app instances.
 - Missed or corrected behavior: Passwords use bcrypt instead of unsalted SHA-256, the MCP specification now lists only implemented tools, MCP bearer-token diagnostics do not expose raw requests, and test database resets are guarded and serialized.
-- Remaining full-project gap: AC-7's three screens and shared interaction styles are implemented and covered by route/markup tests, but keyboard-only use, contrast measurements, screen-reader behavior, and responsive rendering still require manual verification. Other criteria are mapped to their listed behavioral tests; passing checkers alone is not treated as evidence.
+- AC-7 evidence includes the route and markup tests, the keyboard-only workflow reported by the project owner, and rendered checks at 380, 768 and 1280 CSS pixels. A human screen-reader pass remains open. See [the UI checklist](docs/UI.md).

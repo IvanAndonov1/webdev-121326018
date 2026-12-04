@@ -9,14 +9,14 @@
 missing: the screen tells you what is happening, you can get through it with a keyboard,
 the text is readable, and nothing jumps around while it loads.
 
-Automated browser testing from the Codespace was unavailable because the browser runner and dependencies could not be installed in that environment. The project owner subsequently performed manual browser verification and Chrome DevTools DOM/CSS audits on December 2, 2026. Twelve checklist items are now marked verified, and five remain unchecked because their full acceptance criteria have not been established. The recorded manual checks and audit limitations are described below.
+The December 4, 2026 audit used Playwright, Chromium 159, and axe-core 4.14 against a local StudySync instance with disposable PostgreSQL data. It exercised the sign-in form, group management, model fallback, and session scheduling and editing, including delayed, empty, rejected, and successful responses. The project owner's December 2 keyboard and hosted checks are recorded below.
 
 ## Layout and typography
 
 - [x] **One spacing scale and one type scale.** Sizes come from a small set of design tokens, not from numbers typed where they were needed.
   - how I checked: All three pages load `public/styles.css`. A Node source assertion verified that every explicit margin, padding, gap, and font-size declaration uses the shared `--space-*` or `--type-*` scale, apart from zero and automatic spacing.
-- [ ] **Responsive at 380, 768 and 1280 pixels wide.** No horizontal scrollbar, no text running under another element.
-  - How I checked: On December 2, 2026, I used Chrome DevTools device emulation and a JavaScript DOM audit to inspect Study Groups and Study Sessions at 400px and 768px. At all four page/width combinations, document-level horizontal overflow was false and no rendered elements extended beyond the viewport. The audit also detected no undersized visible controls, missing visible form labels, or low-contrast candidates. This provides positive evidence for the tested widths but does not complete the requirement: 380px and 1280px were not tested, and the Sign In page was not included in the scripted responsive audit.
+- [x] **Responsive at 380, 768 and 1280 pixels wide.** No horizontal scrollbar, no text running under another element.
+  - How I checked: At each of 380, 768 and 1280 CSS pixels, Chromium rendered Sign In, Study Groups, and Study Sessions in their initial and representative dynamic states. At all 39 page-state measurements the document width equaled the viewport width, with no text ranges outside the viewport or covered at the sampled hit points. Screenshots included a long unbroken group name and a long session title.
 - [x] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
   - How I checked: On December 2, 2026, I manually observed the application while its pages and content loaded. I did not see unexpected visible movement or jumping in the layout. I also reviewed the existing loading and populated Study Sessions screenshots. This was a visual check; no numeric CLS measurement or Performance trace was recorded.
 
@@ -25,11 +25,11 @@ Automated browser testing from the Codespace was unavailable because the browser
 A screen that only handles "it worked" is a screen that lies to the user on the day it matters.
 
 - [ ] **Loading.** Something tells the user the app is working, within about 100 ms.
-  - How I checked: The application's loading indicators are implemented before awaiting requests, and previous browser captures and request stubs demonstrated that loading feedback appears. However, the precise requirement that it become visible within approximately 100ms has not been measured using browser timing tools. This acceptance criterion remains unverified.
+  - How I checked: With requests delayed in Chromium, visible feedback for all sampled actions appeared in 14.4–29.5 ms. The group-selection indicator was initially below the fold at 380 pixels and now appears beside the selector. Initial navigation feedback took 38.9–62.9 ms on Study Sessions and 105.3–117.5 ms on Study Groups in the final run. An earlier Study Groups sample took 160.7 ms. The approximately 100 ms result across initial loads remains open.
 - [x] **Empty.** The screen says what this list is for and what to do next, instead of showing nothing.
   - how I checked: Stubbed empty group and session API responses and verified that both Sessions empty messages become visible. The supplied capture shows “No upcoming sessions for this group yet” after the last session was cancelled. The no-memberships message links to browsing. Ran `loadSessions` against empty responses with both roles and verified that owners are directed to the scheduling form and members are directed to the owner. The supplied capture shows the earlier copy.
 - [x] **Error.** A sentence a person can read. Never a raw JSON body, never a stack trace, never just "Error".
-  - how I checked: The existing Sessions capture shows “Failed to fetch.” A rejected fetch stub verified that the working-tree Sessions list now displays “Sessions could not be loaded. Please try again.” Node DOM and fetch stubs also verified readable network errors in login, group and course loading, joining, deletion, saving, session cancellation and saving, and suggestion requests. Capture the corrected Sessions error in DevTools by blocking GET /api/groups/:id/sessions and opening the selected group.
+  - How I checked: Aborted the selected group’s sessions request in Chromium and verified “Sessions could not be loaded. Please try again.” The screenshot below shows the current message. Also exercised an invalid local sign-in, a failed group list request, and a rejected join while the rest of each page remained available.
 - [x] **Success.** The user can see that what they did took effect, without reloading the page to find out.
   - how I checked: The existing success capture shows “Session scheduled.” beside the updated Upcoming sessions list. Reviewed the login status before redirect and the group/session handlers that update status and refresh their lists in place.
 
@@ -39,14 +39,14 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
   - How I checked: On December 2, 2026, I manually completed the application's main workflow using keyboard navigation. I verified that signing in, navigating between relevant controls, performing the main application action, and logging out could be completed without using the mouse.
 - [x] **The focused element is visible.** A `:focus-visible` outline that is not switched off.
   - How I checked: On December 2, 2026, I manually navigated through interactive elements using Tab and confirmed that the focused control was visually identifiable. The shared stylesheet also contains a 3px focus-visible outline. The separate DevTools Console inspection reported focus-visible false and outline none at the time of those queries, so the Console result is not used as evidence of the rendered focus indicator. This checklist item is supported by manual observation and stylesheet inspection.
-- [ ] **Text contrast is at least 4.5:1.** Name the tool you measured with.
-  - how I checked: Recomputed WCAG contrast in Python from the CSS color values. Body text on the page background is 17.06:1, muted text on white 7.58:1, muted on pale blue 6.96:1, primary blue on white 6.70:1, error on white 6.47:1, success on white 7.13:1, white on primary blue 6.70:1, and white on secondary dark 10.35:1. Check rendered colors in DevTools, including browser-default visited links and placeholders, before ticking this item. Additional check, December 2, 2026: A custom JavaScript Chrome DevTools audit inspected computed foreground and background colors on visible text in Study Groups and Study Sessions at 400px and 768px. It detected zero candidates below an estimated 4.5:1 contrast ratio. This supports the existing CSS color calculations, but the audit uses approximate background compositing and does not constitute a complete rendered WCAG contrast audit of every UI state. Therefore the checkbox remains unchecked.
+- [x] **Text contrast is at least 4.5:1.** Name the tool you measured with.
+  - How I checked: Ran axe-core contrast checks on all 39 rendered states and calculated WCAG contrast from Chromium’s computed text and background colors. The lowest sampled text ratio was 6.16:1. The browser’s pressed navigation link was initially 3.82:1 against the page background. Retesting with explicit link colors measured 8.34:1 for the pressed link. Visited links use the same dark blue.
 - [ ] **Every input has a label** a screen reader reads, not just placeholder text.
-  - how I checked: Parsed all three HTML files and verified explicit matching labels on all 11 inputs, selects, and textareas. Inspect their names in the browser accessibility tree and confirm the announcements with a screen reader. Additional check, December 2, 2026: A Chrome DevTools DOM audit found zero missing visible form labels on Study Groups and Study Sessions at 400px and 768px. The script checked associated labels and accessible-label attributes. However, no screen-reader announcements were tested and the Sign In page was not included in this scripted audit. The complete acceptance criterion remains unverified.
+  - How I checked: Chrome DevTools Protocol returned a label-derived accessible name for all 11 form controls across the three screens, including “Location (optional),” “Start,” and “End” for the Sessions form. Axe found no missing labels or select names. A human listening to a screen reader still needs to confirm how the fields and date/time segments are announced.
 - [x] **The page has a correct `<title>` and `lang`.**
   - how I checked: Parsed all three HTML files and confirmed `lang="en"` and distinct titles for Sign in, Study Groups, and Study Sessions.
-- [ ] **Touch targets are at least 44 pixels.**
-  - How I checked: The stylesheet specifies 44px minimum control dimensions. On December 2, 2026, I ran a Chrome DevTools audit on Study Groups and Study Sessions at 400px and 768px. The script measured the rendered bounding rectangles of visible anchors, buttons, inputs, selects, and textareas and reported zero targets smaller than 44 × 44 CSS pixels in all four executions. This verifies the inspected visible controls. The requirement remains unchecked until the other required viewport widths, the Sign In page, and relevant dynamic states have also been covered.
+- [x] **Touch targets are at least 44 pixels.**
+  - How I checked: Measured the rendered rectangles of all visible StudySync anchors, buttons, inputs, selects and textareas in 39 browser states at the three requested widths. All 420 measurements were at least 44 × 44 CSS pixels, including dynamic edit/cancel buttons, owner and join actions, and the empty-state link. The minimum measured width of these elements was 85.33 pixels and the minimum height was 44 pixels. Chromium’s embedded date/time picker triggers initially measured 20 × 20 CSS pixels. After the CSS adjustment, both picker triggers measured 44 × 44 in all 24 observations.
 
 ## The model feature
 
@@ -66,7 +66,7 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 
 ### Study Sessions
 
-The four Sessions states are included below. The error screenshot shows the earlier message. The current message was verified with a stubbed request.
+Sessions state captures include the error reproduced in Chromium at 380 CSS pixels.
 
 ![Study Sessions waiting for the initial group list](ui/slow.png)
 
@@ -74,9 +74,9 @@ The four Sessions states are included below. The error screenshot shows the earl
 
 ![Study Sessions after a successful schedule request, with the session in the list](ui/success.png)
 
-![Earlier Sessions network error showing the browser exception](ui/error.png)
+![Current Study Sessions network error after the selected group’s sessions request was aborted](ui/error.png)
 
-The error capture predates the friendlier message in the working tree. Capture the updated error by blocking the selected group’s sessions request. [Populated Sessions view](ui/normal_session.png)
+[Populated Sessions view](ui/normal_session.png)
 
 ### Study Groups and suggestions
 
