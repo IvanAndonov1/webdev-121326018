@@ -1,47 +1,104 @@
 # Defence notes
 
-<!-- Exercise 5 writes this, before the defence, while the project is fresh.
-     These are your own answers, in your own words. The question bank is on the course
-     site under Resources → The defence. The committee will not ask whether an agent
-     wrote the code; everyone in the room knows it did, and the course required it.
-     It will ask whether the system is yours. -->
-
 ## What it does
 
-<!-- Two sentences, then the demo. Who uses it, and for what. -->
+StudySync lets students sign in, find course-based study groups, and join groups or manage ones they own. Group owners can schedule sessions, members can view upcoming sessions, and students can request optional AI study suggestions.
+
+**Demo walkthrough**
+
+1. For a local demo, use Node 22 and a disposable local PostgreSQL database. With dependencies installed, set `DATABASE_URL` to that database and configure a local `SESSION_SECRET` of at least 32 characters. Run `npm start` in development mode. Once `http://localhost:3000/health` returns 200, sign in at `/login` using the development fixture in `src/db.js:154–158`. On the hosted app, use an authorized test account or configured Google sign-in.
+2. On Study Groups, select a course and create a uniquely named group. The resulting card shows owner controls. Join a different open group to demonstrate the membership flow.
+3. Open Study Sessions and select the group just created. Schedule a future session with an end time after its start. Check the upcoming list, edit the time, then cancel the session and check that it disappears.
+4. On Study Groups, enter a non-sensitive topic such as “discrete mathematics” and select **Get suggestion**. With the optional provider key unset locally, the app returns labeled fallback suggestions. With a configured, available provider it can return labeled model suggestions. Log out and reopen a protected page to see the sign-in redirect.
 
 ## The three files I will open
 
-<!-- Pick them now, not on the day. One should show a rule being enforced,
-     one should show a boundary between layers, one is yours to choose. -->
-
-1. ``, because
-2. ``, because
-3. ``, because
+| File and path through it | Responsibility and requirement | Examiner question and answer |
+| --- | --- | --- |
+| [src/services/sessions.js](src/services/sessions.js#L17), `parseInterval` at line 4, `scheduleSession` at 17, `getUpcomingSessions` at 34, `rescheduleSession` at 44, `cancelSession` at 59 | Business rules for valid intervals, owner scheduling, member visibility, and creator-only editing and cancellation. Database overlap violations become a domain conflict. Covers AC-22 through AC-26. | **Can an ordinary member schedule through MCP?** The MCP tool calls `scheduleSession` with its authenticated user ID. That service loads the group and rejects a caller whose ID differs from `owner_id`. |
+| [src/app.js](src/app.js#L80), `isAllowedMutationRequest` at line 80, `requireApiMutation` at 125, session setup at 180–207, local login at 328, session routes at 491–525 | HTTP boundary. Derives identity from the server session, checks request origin for authenticated API writes, and maps service errors to HTTP responses. Demonstrates AC-14, AC-27, and Exercise 5 R4. | **Why regenerate the session at login?** It replaces the pre-login session ID before attaching the user, preventing reuse of that ID as the authenticated session. Logout destroys the server-side session and clears the cookie. |
+| [mcp-server/server.js](mcp-server/server.js#L159), `validToolInput` at line 105, `resolveUserId` at 159, `callTool` at 178, `handle` at 268 | Separate JSON-RPC stdio boundary. Validates declared tool arguments, resolves project-tool identity and calls the shared services. Demonstrates AC-9, AC-30, and R3/R5. | **Can a client-supplied user ID grant access?** Project tools receive the identity from a trusted process binding or configured bearer mapping. Extra caller fields do not replace the identity passed to services. |
 
 ## Decisions I can defend
 
-<!-- One paragraph each: what I chose, what I rejected, and what would change my mind.
-     "The agent chose it" is not an answer. -->
-
-- Stack:
-- Where the rules live:
-- Authentication and authorization:
-- The model, and why that one:
-- What the MCP server exposes, and what it deliberately does not:
-- The database shape:
+- **Node.js, Express, and browser JavaScript.** Express serves the protected HTML and JSON APIs. Browser scripts use `fetch` and update DOM nodes, with explicit loading, empty, error, and success states. This keeps the build and runtime small. State management is manual, as the stale Sessions response defect illustrated. A frontend framework with component state and request lifecycle support would become more attractive if interactive screens or shared state grew substantially.
+- **PostgreSQL and relational constraints.** Courses, users, groups, memberships, and sessions have foreign-key relationships. Unique keys prevent duplicate names within a course and duplicate memberships. Migration 002 enforces valid session intervals and excludes overlapping active sessions for the same group. The database enforces those invariants for concurrent writes. PostgreSQL adds deployment, migration, and recovery work. SQLite could simplify a single-instance offline version, with a different strategy for concurrency and time-overlap enforcement.
+- **HTTP, services, and persistence.** The HTTP layer supplies authenticated identity and translates domain errors. Services own permission and business rules shared with MCP. `src/db.js` owns SQL and transactions. Group creation now goes through `groupsService.createGroup`. Course listing and the general group list still call data helpers directly. A more consistent service boundary would help if those reads gain domain policy or new callers. A thin pass-through alone would add indirection.
+- **Authentication and CSRF.** Local login checks bcrypt hashes, limits failed attempts by account and client, uses a dummy hash for absent password credentials, and regenerates the session after authentication. Google sign-in uses a session-bound state value, PKCE with S256, nonce, audience validation, and verified email. Anonymous email matching cannot link a local account. Linking requires a signed-in account with a matching verified email and checks for subject collisions. Production stores session data in PostgreSQL and sends a signed session ID cookie with HttpOnly, Secure and SameSite=Lax on its HTTPS deployment, with a rolling one-hour lifetime. `requireApiMutation` authenticates the caller and applies the origin policy. The policy rejects cross-site and same-site sibling Fetch Metadata, then compares `Origin` or the origin of `Referer` to the configured origin. With both headers absent, it accepts `Sec-Fetch-Site: same-origin`, JSON content type, or `X-StudySync-Request: 1`. Browser cross-origin preflight restrictions support the latter two cases. This provides revocable sessions and layered origin protection, while making PostgreSQL and origin configuration part of the authentication path. Local attempt counters are process-local. A shared limiter would help with multiple web instances, and a session-bound CSRF token is an alternative if browser client requirements change.
+- **Membership and ownership.** Ownership comes from the group's `owner_id`. Membership is a separate relation that permits session viewing and tracks capacity. The owner can edit or delete the group and schedule sessions. The session creator can reschedule or cancel. The service checks the caller against the stored resource, so guessing an ID or changing UI state grants no permission. The model is simple but has no delegated moderation or ownership-transfer workflow. Explicit roles or capabilities would make sense if co-ownership becomes a requirement.
+- **Optional study suggestions.** `generateStudySuggestions` sends bounded topic and goal text to the configured provider, with a five-second default timeout. `validateSuggestions` accepts a small collection of bounded strings from parsed JSON, and the UI inserts them via `textContent`. Missing credentials, failed or malformed responses, and exhausted per-user or shared request budgets return deterministic suggestions. The benefit is optional help without blocking group or session work. Format validation leaves factual quality and free-text privacy unresolved, and the request budgets are per process. Static templates alone would fit stricter privacy or cost requirements. A different hosted provider or local model would need evaluation against those requirements. The configured model is documented in [SPEC.md](SPEC.md#the-model-feature). The technical justification is the bounded, optional integration and its fallback behavior.
+- **Separate MCP process.** `find_lecture` and `count_lectures` are public lecture tools. `list_groups`, `join_group`, `list_sessions`, and `schedule_session` require project identity and reuse the domain services. The tool set exposes neither group deletion nor session cancellation. Initialize negotiates the single supported revision, `2025-11-25`. Production web hosting does not expose a public MCP endpoint. A trusted launcher can bind one isolated process per authenticated user via `MCP_STDIO_USER_ID`. Legacy clients can still use a token map or a single token/user pair. This avoids duplicating rules, but legacy client histories may contain bearer arguments, and process binding depends on the launcher and stdio isolation. An authenticated remote transport would be a different option if remote multi-user use becomes necessary.
+- **Render, Neon, and GitHub Actions.** The web container is configured for production, runs as a non-root user, and has a health probe. Readiness records Render hosting and Neon PostgreSQL over TLS. Configuration is validated before listening. Schema initialization retries in the background, and `/health` reports 503 until initialization has succeeded and a database probe works. CI uses a separate PostgreSQL 16 service and runs test, coverage, MCP, spec, and image-build checks. Managed hosting reduces operator work, but the platform, database, and external providers can fail independently. CI's Docker build does not verify the live deployment. A different managed host or a dedicated release pipeline would be reasonable if recovery, availability or deployment-control requirements change.
 
 ## How I know it works
 
-<!-- Evidence, not claims. Which tests prove which acceptance criteria, what the
-     coverage numbers are and what they do not tell you, what you checked by hand. -->
+**Source and automated evidence.** `SPEC.md` maps acceptance criteria to tests. These are representative cases to open during the defence.
+
+| Requirement | Evidence |
+| --- | --- |
+| Passwords, session fixation and logout (AC-1/2, AC-14/15) | `tests/app.test.js` checks bcrypt and invalid passwords, authentication with a regenerated session, and invalidation on logout. [Password test](tests/app.test.js#L820) · [Session tests](tests/app.test.js#L307) |
+| Google identity and linking (AC-6) | `tests/google-auth.test.js` checks verified email, anonymous email-match rejection, explicit authenticated linking, collision handling and state/PKCE/nonce behavior with fixtures. |
+| Groups and sessions (AC-13, AC-19–26, AC-32) | `tests/app.test.js` and `tests/exercise3.test.js` check owner-only mutations, membership limits, overlap rejection, member visibility, and creator-only session changes. For example, “AC-22 group owners schedule; members cannot schedule but can view upcoming sessions” checks scheduling and visibility. [Session tests](tests/exercise3.test.js#L221) |
+| Suggestions and MCP (AC-9, AC-30/31) | `tests/exercise3.test.js` checks authenticated MCP identity and shared service behavior, plus fake-provider validation and fallback. [MCP test](tests/exercise3.test.js#L408) · [Model test](tests/exercise3.test.js#L353) |
+| Upgrade compatibility (AC-33) | `tests/migrations.test.js` checks fresh and Exercise 3 databases, repeat initialization and existing record preservation. [Migration test](tests/migrations.test.js#L54) |
+
+**CI and coverage.** The two documented GREEN revisions passed the test, coverage, MCP and spec jobs. The Node test job prepares a dedicated PostgreSQL database and runs `checks/ex3.mjs`, which invokes `npm test`. The workflow also builds the Docker image. [CI workflow](.github/workflows/ci.yml) `package.json` requires 100% measured line, function and branch coverage under `src/services/**` and at least 80% line coverage under `src/**`. The latter scope excludes browser and MCP code. Passing says the configured suite and thresholds passed in CI. Coverage counts execution and cannot establish assertion quality, correctness for every input or concurrent schedule, security against every attack, accessibility, or production health.
+
+**MCP conformance.** `READINESS.md` records 12/12 for the Exercise 1 checker and 18/18 for the Exercise 3 integration checker. The Exercise 5 GREEN runs separately show a passing conformance job. Protocol checks and service authorization tests answer different questions.
+
+**Exercise 5 test-first history.** For each row, the first commit adds a regression and precedes the second commit containing the fix. `REVIEW.md` gives full IDs, test names, and the CI revisions. Both RED runs failed the test and coverage jobs and passed the MCP and spec jobs. Both GREEN runs passed all four jobs. The workflow metadata verifies job outcomes. The committed tests show the individual assertions.
+
+| ID | Behavior exercised | Test → fix |
+| --- | --- | --- |
+| [R1](tests/group-creation.test.js#L5) | Injected owner-membership insert failure requires rollback and client release | `f3ef740` → `72a1f98` |
+| [R2](tests/sessions-ui.test.js#L40) | Superseded success or error cannot update the current Sessions UI | `8da1cfa` → `03f8fb3` |
+| [R3](tests/mcp-negotiation.test.js#L36) | Initialize negotiates the supported version and rejects malformed versions | `bd4ebe6` → `6b79cd1` |
+| [R4](tests/mutation-origin.test.js#L32) | Synthetic authenticated join and logout requests require origin protection | `e57dfff` → `b468003` |
+| [R5](tests/mcp-input.test.js#L45) | Invalid MCP calls are rejected before reaching services | `b3b24a8` → `cb51f95` |
+| [R6](tests/group-delete-logging.test.js#L11) | Unexpected group DELETE errors retain sanitized method and route context | `e7aa891` → `9a2ffa7` |
+
+- R1–R3. [RED at bd4ebe6][red1] · [GREEN at 0527ae5][green1]
+- R4–R6. [RED at e7aa891][red2] · [GREEN at 1e543a4][green2]
+
+**Reported manual and readiness evidence.** `READINESS.md` attributes hosted OAuth, Neon persistence across redeploy, provider output, cookie flag inspection and Render rollback to the project owner. It records keyboard-only navigation, visible focus, and limited 400px/768px DevTools checks. It also distinguishes local Docker healthy and outage checks from production and records that a workspace public health check failed to resolve the hostname. The observed waterfall timings are snapshots of resource loading. They establish neither cold-start latency nor visual paint timing. The automated R4 fixtures exercise the server’s origin check using synthetic authenticated sessions. Live browser cookie delivery in those scenarios remains unverified.
 
 ## What is wrong with it
 
-<!-- List your gaps before the committee does. Ranked by risk, from READINESS.md. -->
+1. **High — database restore is unverified.** Render code rollback cannot recover lost Neon records or undo an incompatible schema migration. Restore a backup to an isolated database and verify representative data and application compatibility before relying on recovery.
+2. **High — model data handling and billing are unconfirmed.** Even bounded topic or goal text can contain sensitive data. Confirm the active provider tier, retention and billing settings, check operational quotas and spending alerts, and disable hosted suggestions if those terms are unsuitable.
+3. **Medium — browser and accessibility coverage is incomplete.** Existing keyboard and viewport checks cover part of the workflow. Verify 380px and 1280px, screen-reader announcements, contrast and touch targets, and loading feedback timing. Confirm space reserved for the Sessions list and refresh the outdated error screenshot.
+4. **Medium — live authorization remains partly unverified.** Automated coverage rejects unauthorized users, but no separate live two-account production deletion check was recorded. Use dedicated accounts and disposable groups to verify the deployed behavior and resulting data.
+5. **Medium — MCP trust depends on launch mode.** Legacy arguments can appear in client histories. A misconfigured launcher could hand an authenticated user's process to another caller. Prefer isolated process binding where clients support it, audit launcher authentication and stdio access, and plan legacy migration based on client requirements.
+6. **Lower — mixed boundaries and onboarding.** Direct database calls in some read routes leave service boundaries inconsistent. Move policy-bearing reads into shared services when needed. Hosted local password access requires account provisioning, so production onboarding depends on Google or an approved provisioning path.
+
+R1–R6 are implemented fixes. The assigned peer-project review remains outstanding, as recorded in [REVIEW.md](REVIEW.md#6-my-assigned-peer-project-review-pending).
 
 ## The thing in this repository I did not write and cannot explain
 
-<!-- Answer this one honestly, in writing, before the defence. Everybody has one.
-     Finding it now means you either learn it or say so plainly on the day, and both
-     of those go better than being shown it by somebody else. -->
+I have reviewed the main components of StudySync. Before the oral examination, I intend to study three areas that I still cannot fully explain.
+
+- **Authorization and IDOR protection.** I understand that group owners and members have different permissions. I still need to learn how the services enforce those permissions and how the checks prevent unauthorized access when a caller changes a group or session ID.
+- **CSRF protection.** I understand that StudySync uses sessions and cookies for authentication. I still need to work through how the server uses `Origin`, `Referer`, and `Sec-Fetch-Site`, and why those checks are needed alongside SameSite cookies.
+- **Code coverage.** I understand that StudySync uses automated tests and enforces coverage thresholds in CI. I still need to learn how line, function, and branch coverage are measured and what those results can establish about correctness and security.
+
+## Defence practice
+
+1. **Where does identity come from, and where is permission decided?** HTTP identity comes from the server session. Project MCP identity comes from the configured mapping or process binding. Services compare that identity with group ownership, membership, or session creator data.
+2. **What stops a user changing the group ID in an edit request?** `groupsService.updateGroup` checks the stored group owner, and `db.updateGroup` also conditions its write on the owner ID. A forged resource ID cannot change the session's user ID.
+3. **What happens if the owner membership insert fails?** `db.createGroup` rolls back the transaction on the same client and releases it. A rollback failure is passed to the pool on release so the failed client can be discarded.
+4. **How do simultaneous joins avoid overselling capacity?** `db.joinGroup` acquires a transaction-scoped advisory lock keyed by group before duplicate and count checks. Joins through that path serialize per group. The unique constraint independently rejects duplicate memberships.
+5. **Can two adjacent sessions share an endpoint?** Yes. Migration 002 uses half-open ranges `[start, end)` in a per-group exclusion constraint for non-cancelled sessions, so one can end when the other starts.
+6. **Why do both SameSite=Lax and origin checks matter?** The cookie flag limits cross-site cookie delivery, while the origin check enforces a server-side policy on session-bearing writes and rejects same-site sibling metadata. The R4 test attaches a fixture session and demonstrates the server's decision.
+7. **What prevents linking an existing local account by email alone?** The service rejects anonymous email matches. Linking binds the handshake to the signed-in StudySync user, requires a verified matching email and checks Google subject ownership.
+8. **Does a valid MCP argument object authorize a call?** Validation checks shape and bounds. Identity resolution and service permission checks follow. Public lecture tools intentionally bypass project identity requirements.
+9. **Why is stdio isolation necessary with process-bound identity?** Calls arriving on that process share its bound StudySync identity. The launcher must authenticate first and give only that user access to the process streams.
+10. **Can a prompt change the suggestions or trigger an application action?** User text can influence model output. The code calls a fixed provider host and parses bounded suggestion strings. It offers no model tool executor or write action, and text rendering prevents markup execution in the cited sink.
+11. **How are migrations applied, and what happens on failure?** `applySchema` rolls back the failed file and its history insert together. Initialization retries and readiness stays false until it succeeds. Startup runs the compatibility bootstrap in `db/schema.sql`, then numbered files in order. Migration 001 provides the base tables, 002 adds sessions and their constraints, and 003 adds Google identity and the persistent browser session table. Tracking is by filename, so a schema change belongs in a new numbered migration.
+12. **What did the stale-response RED test demonstrate?** It controlled the order of browser fetch completions. A late success could render old data and a late error could disrupt current state. The fix ignores both if their request generation is stale.
+13. **How would you distinguish a bad deploy config from a database outage?** Invalid configuration fails before listening. During failed DB initialization the configured app can listen and `/health` returns 503. Sanitized logs carry diagnostic context. A healthy image build alone cannot distinguish live environment failures.
+14. **Where does the architecture still compromise?** Group creation, membership and session policies have shared service entry points. Simple course and general group reads still go directly through data helpers. A service boundary becomes more valuable as those paths acquire rules or alternate callers.
+
+[red1]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47180561094
+[green1]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47181274394
+[red2]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47185888047
+[green2]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47186639357
