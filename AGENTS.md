@@ -8,7 +8,7 @@ StudySync is a small study-group application for students who need a safe place 
 ## Commands
 - Install: `npm install`
 - Run: `npm start`
-- Test: `npm test`
+- Test: `npm test` with the isolated database and explicit test environment documented in `README.md`
 - Coverage: `npm run coverage`
 - MCP server: `npm run mcp`
 

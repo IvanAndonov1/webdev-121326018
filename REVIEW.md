@@ -95,16 +95,81 @@ The second agent's initial report contributes two confirmed defects out of four 
 
 Gemini finding 4 included the missing DELETE request context tracked as R6. The baseline call site, regression, and fix establish the defect and its correction. No additional finding discovered independently after both agent reviews can be established from the available evidence.
 
-## 6. My assigned peer-project review: PENDING
+## 6. Peer-project review — StudyGroups (Daniel Georgiev)
 
-I have not yet reviewed my assigned colleague's repository because the colleague requested that I postpone it. This portion of Exercise 5 remains outstanding. The StudySync findings above are the incoming review and my responses.
+**Repository** [danielgeorgiev10/webdev-121326029](https://github.com/danielgeorgiev10/webdev-121326029)
 
-After conducting the assigned review, add the following evidence.
+**Reviewed revision** [`b403cdf232c3a9e64b123f641e45a607f1c84aca`](https://github.com/danielgeorgiev10/webdev-121326029/commit/b403cdf232c3a9e64b123f641e45a607f1c84aca) on `main` (verified unchanged during the review).
 
-- The assigned repository URL, exact reviewed revision, and inspection scope.
-- The independent review passes, actual agent usage and access limits, and finding IDs R1–R4 with severity, code evidence, verification steps and results, and verdicts.
-- The precision for each pass, with denominators, and any independently verified problem the agents missed.
-- The review and submission evidence required by the course, including which checks were executed and any verification limits.
+**Assignment status.** The student supplied this as a colleague’s project. Formal course assignment remains unverified.
+
+**Implemented scope:** Exercise 2 / Slice 1: Express login and logout, PostgreSQL-backed sessions, authenticated upcoming meetings, HTML/CSS/JavaScript UI, and the course-lecture MCP server. Google OAuth, project-specific MCP tools, Gemini Study Assistant, invitations, and most later features are described in `SPEC.md` but are **not implemented at this revision**; their absence is not counted as a defect in the existing slice.
+
+### 6.1 Independent review passes and methods
+
+- **Pass A — ChatGPT, independent source and GitHub Actions review.** Inspected the repository, `SPEC.md`, authentication, route/service/data-layer and MCP sources, SQL schema, test suite, workflow, and the [actual CI run 45042853975](https://github.com/danielgeorgiev10/webdev-121326029/actions/runs/45042853975). Reported four positive findings, originally labeled R1–R4. Did not execute the application or open a database. The CI logs show a real execution failure; the other three findings were derived from source inspection.
+- **Pass B — Codex in a separate VS Code clone, independent of Pass A.** The student provided the unedited Codex report. It recorded the exact same HEAD and a clean working tree. Codex inspected source, test fixtures and configuration; 14 JavaScript syntax checks passed and `node mcp-server/check.mjs -- node mcp-server/server.js` passed **12/12**. Codex did not install dependencies, run `npm test`/coverage, access a database, test a browser, or inspect live CI logs. It reported eight positive findings C1–C8 and four independently investigated hypotheses C9–C12 as false positives.
+
+These passes are independent in their generation; the following *verification and consolidation* was performed afterward, so it must not be presented as a third independent agent pass. No changes were made to Daniel's repository.
+
+Source reports for the two passes are the [ChatGPT review](docs/peer-review/Daniel_peer_review_ChatGPT.md) and [Codex review](docs/peer-review/Daniel_peer_review_Codex.txt).
+
+### 6.2 Findings, evidence and adjudication
+
+The table lists the eight **distinct** issues supported by the two passes, plus one additional independent source-inspection finding. IDs beginning P are the consolidated peer findings and are distinct from the StudySync remediation IDs R1–R6 in sections 2–3.
+
+| Peer ID | Pass A | Pass B | Severity | Evidence and adjudicated verdict |
+| --- | --- | --- | --- | --- |
+| **P1** | R1 | C6 | **High — confirmed CI failure** | The [CI workflow](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/.github/workflows/ci.yml#L9-L26) invokes integration tests without PostgreSQL provisioning or schema setup. [Run 45042853975](https://github.com/danielgeorgiev10/webdev-121326029/actions/runs/45042853975) failed the `test` and `coverage` jobs; AC-12/13 reported `ECONNREFUSED`. MCP and spec jobs succeeded. This establishes broken CI, **not** a flaw in the SQL query. |
+| **P2** | R2 | C2 | **Medium (Pass A), high (Pass B) — confirmed unsafe test configuration path** | [`src/data/db.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/data/db.js#L1-L9) accepts the inherited `DATABASE_URL` or ordinary `studygroups` fallback. [`test/slice1.test.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/test/slice1.test.js#L37-L102) writes and deletes through that pool without a test-only database guard; setup writes begin before the cleanup `try`. Misconfiguration could affect a shared database. **No production data loss or access was observed.** |
+| **P3** | R3 | C5 | **Medium — confirmed static MCP error-path gap** | [`mcp-server/server.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/mcp-server/server.js#L38-L112) dereferences `message.params` or `message.params.arguments` without validating shapes. The outer catch logs to stderr without a JSON-RPC response on that path. Pass B also observed that the server logs each input line to stderr. Its ordinary MCP fixtures passed 12/12 and did not exercise the malformed-envelope path. **A malformed-input runtime repro is still needed.** |
+| **P4** | R4 | C3 | **Medium — confirmed raw error response behavior** | [`src/routes/auth.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/routes/auth.js#L5-L35) returns `err.message` for failed login/logout, with all login exceptions mapped to 401; [`src/routes/meetings.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/routes/meetings.js#L6-L13) returns raw unexpected error messages with 500. The potential disclosure depends on the thrown error; no secret exposure was reproduced. |
+| **P5** | — | C1 | **High — confirmed form-method omission and conditional credential risk** | [`public/login.html`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/public/login.html#L19-L35) has a named password input in a form with no `method` or `action`; [`public/js/login.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/public/js/login.js#L1-L18) relies on JavaScript `preventDefault()`. Without the script, normal HTML submission defaults to GET and can place the email and password in the URL. No browser/history/log test was performed. |
+| **P6** | — | C4 | **Medium — confirmed misleading sign-out handling** | [`public/js/meetings.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/public/js/meetings.js#L78-L85) redirects to login after any response or caught network error; it never tests `response.ok`. [`src/routes/auth.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/routes/auth.js#L27-L35) only clears the cookie after successful session deletion. A failed request can therefore leave a live session while the client appears signed out. Not reproduced in a browser. |
+| **P7** | — | C7 | **Medium — confirmed regression-test blind spot** | [`test/slice1.test.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/test/slice1.test.js#L37-L167) proves that a *permitted* meeting is returned and that a deleted meeting disappears; it does not assert that other users' meetings, inactive memberships or past meetings are excluded. The [current query](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/data/meetingRepo.js#L11-L19) **does** enforce active membership and future time, so this is a **test gap, not an observed IDOR**. |
+| **P8** | — | C8 | **Low — confirmed missing explicit announcement semantics; impact untested** | [`public/login.html`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/public/login.html#L17-L30) has an initially hidden plain error `div`; [`public/js/login.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/public/js/login.js#L8-L30) updates its text and display, but does not designate a live region or move focus. A screen-reader announcement is not established by code. **No real screen-reader observation was performed.** |
+| **P9** | **Missed** | **Missed** | **Medium — additional static security gap** | [`src/routes/auth.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/routes/auth.js#L5-L24), [`src/app.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/app.js#L1-L20) and [`src/services/authService.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/services/authService.js#L4-L19) show no account/IP attempt throttling, lockout, or login backoff. The endpoint can repeatedly invoke password comparisons with no application-level budget. This is a **source-confirmed missing control**, not a claim that brute force was executed or that no upstream protection exists. |
+
+**Recommendations**
+
+- P1–P2. Provision isolated PostgreSQL in CI, validate the disposable test target before writes, and make fixture teardown handle partial setup.
+- P3–P4. Validate JSON-RPC input, return appropriate protocol errors, and log bounded metadata. Return generic public messages for unexpected server errors and distinguish infrastructure failures from invalid credentials.
+- P5–P6. Give the login form safe native submission semantics. Redirect after confirmed logout and show actionable errors on failure.
+- P7–P9. Assert the exact authorized meeting set and the unauthenticated API response, add a persistent status region and check spoken feedback, and test a login attempt budget.
+
+Pass A also flagged protocol-version negotiation as uncertain. The server echoes the requested version, and compatibility beyond the fixture version was untested. Pass A treated the local startup setup and later-course documentation templates as observations outside its four scored findings.
+
+### 6.3 False positives investigated by Codex
+
+Codex explicitly investigated and *rejected* the following hypotheses; they are not positive findings and are excluded from positive-finding precision denominators.
+
+| ID | Hypothesis | Why not supported at this revision |
+| --- | --- | --- |
+| C9 | SQL injection in sign-in or meeting lookup | [`userRepo.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/data/userRepo.js) and [`meetingRepo.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/data/meetingRepo.js) use parameterized SQL for the cited operations. |
+| C10 | Any caller can choose another student's meeting data using a request parameter | [`src/routes/meetings.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/src/routes/meetings.js#L6-L10) uses the session-derived user ID, not a caller-supplied ID. |
+| C11 | Stored XSS in ordinary meeting name/location rendering | [`public/js/meetings.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/public/js/meetings.js#L54-L75) applies `escapeHtml` to those values before HTML insertion. This is a limited finding for the cited sinks, not a blanket XSS guarantee. |
+| C12 | MCP exposes StudyGroups project data without authorization | The committed [`mcp-server/server.js`](https://github.com/danielgeorgiev10/webdev-121326029/blob/b403cdf/mcp-server/server.js) implements course-lecture tools only. Planned project tools do not exist in this reviewed slice. |
+
+### 6.4 Review precision and verification confidence
+
+**Precision here means confirmed/supported *positive findings* divided by positive findings actually reported.** It does not include conjectures the reviewer correctly labeled false positives, and it does not count the additional post-review P9 finding as a positive of either agent.
+
+| Pass | Positive findings | Supported through source, workflow or CI | Supported-finding precision | Direct runtime verification during that pass |
+| --- | ---: | ---: | ---: | --- |
+| A — ChatGPT | 4 | 4 | **4/4 = 100% (source/CI level)** | CI failure P1 was independently observed in GitHub Actions logs; the reviewer did not execute local tests. |
+| B — Codex | 8 | 8 | **8/8 = 100% (source level)** | Normal MCP checker 12/12 and syntax 14/14; no defect-specific reproduction, browser test, database test, or hosted CI check. |
+
+These are **evidence-supported static precision figures**, not experimental exploit-confirmation rates. P3 and P8 in particular warrant runtime/accessibility follow-up, and P5/P6 represent conditional failure scenarios. A stricter definition requiring dynamic reproduction cannot be assigned a meaningful precision from the available execution evidence. A subsequent comparison against source supports the reported code-level problems without claiming any of the unrun tests succeeded.
+
+**Overlap:** Four findings were independently found by both passes (P1–P4); four (P5–P8) appeared only in Codex; P9 was a further control gap identified during consolidation and missed in both reports. Thus 9 distinct issues/control gaps are documented, with differing verification strengths.
+
+### 6.5 Reproduction and submission limitations
+
+1. The source and CI review was conducted at `b403cdf232c3a9e64b123f641e45a607f1c84aca`. If the peer publishes new commits, these conclusions apply to the pinned revision and require rechecking against the new version.
+2. The recorded [GitHub Actions run 45042853975](https://github.com/danielgeorgiev10/webdev-121326029/actions/runs/45042853975) shows `test` and `coverage` failed and `mcp` and `spec` passed. The two data-backed tests AC-12/AC-13 reported `ECONNREFUSED`; this is the only issue above backed by an actual hosted failure log.
+3. Codex ran 14 syntax checks and the MCP fixture-based checker, 12/12; `npm test` and coverage were not run locally, and no disposable PostgreSQL/browser or screen reader was exercised. The source-level risks were **not** tested against a live or production system.
+4. None of the passes edited or pushed to the peer's repository. This document contains no claim of peer acknowledgement, review assignment confirmation, or completed course submission.
+5. The existing sections about StudySync's *incoming* review and RED/GREEN remediation remain separate. The original StudySync R1–R6 fixes and CI history were not changed by this peer review.
 
 ## 7. Final evidence and limitations
 
@@ -117,11 +182,11 @@ All six `test(Rn)` commits precede their corresponding `fix(Rn)` commits in the 
 | R4–R6 RED | [47185888047][red2] · `e7aa89179ceffc15eb9f75f6c3d43f2f0201cf6f` | Failure | Fail | Fail | Pass | Pass |
 | R4–R6 GREEN | [47186639357][green2] · `1e543a40368df3b07d651460b9d59866603e2a75` | Success | Pass | Pass | Pass | Pass |
 
-CI verification is at job level. Individual failing assertions are described by the committed tests and repository records. The public run pages required sign-in for detailed logs. The documentation pass did not rerun the application suite, exercise the production database, send a live model request, use real MCP credentials, or perform a manual cross-origin browser test or accessibility audit. The original follow-up logs also record local limits on disposable PostgreSQL verification. Existing automated CI evidence covers the test, coverage, MCP, and spec jobs at both GREEN revisions.
+CI verification is at job level. Individual failing assertions are described by the committed tests and repository records. The public run pages required sign-in for detailed logs. The original documentation pass did not rerun the application suite, use the production database, send a live model request, use real MCP credentials, or perform a manual cross-origin browser test or accessibility audit. The project owner reported a successful December 6 Codespaces verification with the dedicated PostgreSQL database running. See the [final verification results](READINESS.md#december-6-codespaces-verification). Existing automated CI evidence covers the test, coverage, MCP, and spec jobs at both GREEN revisions.
 
 The architecture still mixes service-backed routes with direct database helpers. Trusted-process MCP identity relies on an authenticating launcher and isolated stdio. Legacy clients retain bearer arguments. The origin policy relies on correct deployment origin configuration and applies alongside session authentication.
 
-The local `node checks/ex5.mjs` run passed 16/16 structural checks, including its `DEFENSE.md` heuristic. The assigned peer-project review remains incomplete. Defence notes are now present in `DEFENSE.md`. The student still needs to confirm that the notes reflect their own explanations and prepare to demonstrate them. The structural checker verifies the document and test-first history.
+The December 6 local `node checks/ex5.mjs` run passed 16/16 structural checks, including its `DEFENSE.md` heuristic. Section 6 records both independent reviews and the consolidated findings for Daniel’s pinned revision. Formal course assignment and submission remain unverified. Defence notes are present in `DEFENSE.md`; the student still needs to confirm that they reflect their own explanations and prepare to demonstrate them. The structural checker verifies the document and test-first history.
 
 [red1]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47180561094
 [green1]: https://github.com/IvanAndonov1/webdev-121326018/actions/runs/47181274394

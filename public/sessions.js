@@ -87,13 +87,13 @@ async function loadSessions(groupId) {
         const editButton = document.createElement('button');
         editButton.type = 'button';
         editButton.textContent = 'Edit session';
-        editButton.setAttribute('aria-label', `Edit ${studySession.title}`);
+        editButton.setAttribute('aria-label', `Edit session: ${studySession.title}`);
         editButton.addEventListener('click', () => beginEdit(studySession));
 
         const cancelButton = document.createElement('button');
         cancelButton.type = 'button';
         cancelButton.textContent = 'Cancel session';
-        cancelButton.setAttribute('aria-label', `Cancel ${studySession.title}`);
+        cancelButton.setAttribute('aria-label', `Cancel session: ${studySession.title}`);
         cancelButton.addEventListener('click', () => cancelSession(studySession, cancelButton));
         actions.append(editButton, cancelButton);
         item.appendChild(actions);
@@ -134,6 +134,7 @@ async function cancelSession(studySession, button) {
   button.textContent = 'Cancelling session…';
   const originalLabel = button.getAttribute('aria-label');
   button.setAttribute('aria-label', button.textContent);
+  showStatus(sessionStatus, button.textContent);
   try {
     const response = await fetch(`/api/sessions/${encodeURIComponent(studySession.id)}`, {
       method: 'DELETE',

@@ -28,39 +28,82 @@ The course setup page explains accounts, sign-in, free limits and what to do if 
 | `mcp-server/` | Exercise 1, with `lectures.json`, `messages.jsonl` and the self-check `check.mjs` |
 | `checks/` | One self-check per exercise: `node checks/ex2.mjs`, `ex3`, `ex4`, `ex5`, plus `project.mjs` before the defence |
 | `docs/UI.md` | The UI checklist your project is graded against (Exercise 4) |
+| `REVIEW.md` | Exercise 5 review evidence and R1–R6 remediation history |
 | `DEFENSE.md` | Your notes for the defence (Exercise 5) |
 | `.env.example` | Every environment variable your app needs, with placeholder values |
 | `course.json` | How to start your MCP server, and where your deployment answers |
 
-## Fill in `course.json` first
+## Course configuration
 
 Two facts about your copy that nobody can work out by reading the code:
 
 ```json
 {
   "mcp": "npm run mcp",
-  "liveUrl": "https://webdev-121220001.onrender.com"
+  "liveUrl": "https://webdev-121326018.onrender.com"
 }
 ```
 
-`mcp` is the command that starts your MCP server, which the Exercise 1 check runs, so
-add an `mcp` script to `package.json` and leave the default alone. `liveUrl` is filled
-in at Exercise 4. The self-checks read both.
+`mcp` is the command that starts your MCP server, which the Exercise 1 check runs.
+`package.json` defines the `mcp` script. `liveUrl` points to the Render deployment. The self-checks read both values from `course.json`.
 
-## Check yourself before you hand in
+## Local test database and verification
 
-Each exercise ships a self-check you run from the repository root:
+Use Node.js 22, the dependencies from `package-lock.json` (`npm ci` on a fresh checkout), and Docker Compose v2 with a running local Docker engine. Start the isolated PostgreSQL 16 database from the repository root.
 
-```bash
-node mcp-server/check.mjs -- node mcp-server/server.js   # exercise 1
-node checks/ex2.mjs                                       # exercise 2
-node checks/ex3.mjs                                       # exercise 3
-node checks/ex4.mjs https://your-app.onrender.com         # exercise 4, URL optional
-node checks/ex5.mjs                                       # exercise 5
-node checks/project.mjs                                   # the night before the defence
+```sh
+docker compose -f compose.test.yml up -d --wait --wait-timeout 90
 ```
 
-They check **structure**, not quality: they catch a missing section, an unwritten acceptance criterion or a fix committed without its test. Every check must pass before you hand in: an exercise that fails one comes back to you as incomplete. Passing them all is the minimum, not the point. What the work is worth is decided by the evidence you wrote down and by the defence at the end of the course, where you explain your own code.
+Compose uses the `studysync-test` project, a disposable data directory, and the loopback binding `127.0.0.1:55432`. If Docker reports that the port is occupied, resolve that conflict before running the suite. Run one suite at a time because its integration tests reset the same fixture tables.
+
+Set the test environment in the same terminal for every command below. These values are local fixtures.
+
+**Bash or zsh**
+
+```sh
+export NODE_ENV=test
+export DATABASE_URL=postgresql://studysync_test:local-studysync-test@127.0.0.1:55432/studysync_test
+export SESSION_SECRET=studysync-local-test-signing-fixture
+```
+
+**PowerShell**
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:DATABASE_URL = 'postgresql://studysync_test:local-studysync-test@127.0.0.1:55432/studysync_test'
+$env:SESSION_SECRET = 'studysync-local-test-signing-fixture'
+```
+
+Initialize the schema and migrations, then run verification. The Exercise 4 checker contacts the deployment in `course.json`. The project checker reruns the exercise and coverage checks.
+
+```sh
+npm run setup-db
+npm test
+npm run coverage
+node checks/ex2.mjs
+node checks/ex3.mjs
+node checks/ex4.mjs
+node checks/ex5.mjs
+node checks/project.mjs
+node mcp-server/check.mjs -- node mcp-server/server.js
+git diff --check
+```
+
+Stop the database and discard its disposable data. Close the test terminal before returning to development.
+
+```sh
+docker compose -f compose.test.yml down
+```
+
+## Reproduce the loading measurement
+
+Run the standalone Playwright check in Codespaces Bash. It uses intercepted API fixtures with the actual frontend assets. Add `--record` after the script name to save a completed run to the UI checklist.
+
+```bash
+npm exec --yes --package=playwright@1.51.1 --call \
+  'playwright install chromium && NODE_PATH="$(dirname "$(dirname "$(command -v playwright)")")" node scripts/check-ui-loading.cjs'
+```
 
 ## Showing your work
 

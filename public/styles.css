@@ -289,6 +289,14 @@ button.secondary-button:hover {
   color: var(--muted);
 }
 
+.sessions-workspace {
+  min-block-size: 15rem;
+}
+
+.upcoming-sessions {
+  min-block-size: 10rem;
+}
+
 .workspace-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

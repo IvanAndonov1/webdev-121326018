@@ -197,4 +197,27 @@ The only additional implementation choices were closely scoped to the approved E
 
 - Installed locked dependencies and verified the test suite against a new loopback-only PostgreSQL cluster. Checked the course gates, CI workflow syntax, hosted health and sign-in HTML, and the published CI result for the starting revision.
 - Used Playwright, Chromium and axe-core to measure responsive layout, feedback latency, rendered contrast, accessible names and touch targets. Kept pending feedback visible for group and session actions, corrected pressed-link contrast, enlarged the date/time picker triggers, and restored the course prompt after group editing.
-- Added a full-group HTTP 409 and membership-count assertion to the existing acceptance tests and corrected the AC-19 through AC-21 evidence mapping. Updated the UI and readiness evidence and retained the assigned peer review as pending.
+- Added a full-group HTTP 409 and membership-count assertion to the existing acceptance tests and corrected the AC-19 through AC-21 evidence mapping. Updated the UI and readiness evidence. The review sources arrived in the later peer-review integration session.
+
+## 2026-12-06 · Final completion and verification
+
+- Fast-forwarded `fix/final-submission` to `origin/main` at `e1e5c91`; `HEAD` now matches the remote-tracking branch. Preserved the existing workspace changes and made no commit or push.
+- Preserved the incoming StudySync R1–R6 findings and RED/GREEN evidence. Updated the Daniel peer-review section to state that the requested source file and underlying reports are unavailable; no findings or precision results were invented, and Daniel's repository was not modified.
+- Added minimum space for the Study Sessions workspace and upcoming list during loading. The documented Playwright audit leaves initial loading timing and human screen-reader announcements open. No browser runtime/tool was available in this environment.
+- Targeted R1–R6 regression tests passed 14/14. Exercise 2 passed 32/32; Exercise 3 passed 17/18 because the suite could not connect to the isolated local PostgreSQL target; Exercise 4 passed 33/34 with two UI items unticked; Exercise 5 passed 16/16; MCP conformance passed 12/12. The integrated project checker passed 3/7.
+- `npm test` reported 54/114 passing and 60 failing after connections to `127.0.0.1:5432/studysync_test` were refused. `npm run coverage` therefore did not measure a complete run: service coverage was 27.32% lines, 65.52% branches, and 15.79% functions; overall coverage was 47.95% lines, 83.79% branches, and 44.74% functions. These figures do not establish the coverage gates.
+- The Exercise 4 checker's read-only health, page, and title requests passed. No production or shared database, credentials, or model provider was used.
+
+## 2026-12-06 · Local test reproduction and peer review
+
+- Added `compose.test.yml` for disposable loopback PostgreSQL 16 and documented schema setup and verification with explicit test settings. Replaced the POSIX coverage command with a Node runner. A controlled command probe verified that both gates run and failure of either gives exit code 1.
+- Integrated the two supplied reviews of Daniel’s pinned revision into Section 6. Preserved Sections 1–5 and the R1–R6 history. Formal course assignment remains unverified.
+- Compose configuration passed. Container startup failed with Docker socket access denied, and schema setup failed with `connect EPERM` at `127.0.0.1:55432`. The suite reported 11 passing and 6 failing test files out of 17. Service coverage from the incomplete run was 27.32% lines, 65.52% branches, and 15.79% functions. Overall coverage was 47.83% lines, 83.51% branches, and 44.74% functions. Both gate commands returned nonzero.
+- Exercise 2 passed 32/32. Exercises 3–5 returned 16/18, 30/33, and 14/16. The project checker returned 2/7 and MCP conformance returned 2/8 after reply timeouts. Node’s synchronous Git invocation returned `EPERM`. Direct Git history retained all six test-first pairs. Render DNS resolution failed, and Exercise 4 also reported the two unchecked UI items.
+- Chromium startup failed with an operation-not-permitted error. Preserved the previous rendered UI results and left initial loading paint timing and human screen-reader verification open.
+
+## 2026-12-06 · Final Codespaces verification
+
+- The project owner reported Exercise 2 at 32/32, Exercise 3 at 18/18, Exercise 4 at 34/34, Exercise 5 at 16/16, the project checker at 7/7, and MCP conformance at 12/12. With the dedicated local PostgreSQL database running, all 114 tests passed. Service lines, branches, and functions reached 100% coverage, and overall line coverage reached 99.88%.
+- The targeted Chromium run measured all six initial loading samples within 100 ms. Chromium’s Accessibility API and axe-core supplied the input-label evidence. Human screen-reader listening was outside the verification. See the [UI checklist](docs/UI.md).
+- Preserved both peer-review reports alongside the consolidated Section 6 findings and the original R1–R6 evidence. Formal peer assignment and the student's confirmation of their defence notes remain open.

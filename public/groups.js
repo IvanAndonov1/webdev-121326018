@@ -11,6 +11,7 @@ const courseSelect = document.querySelector('#group-course');
 const suggestionForm = document.querySelector('#suggestion-form');
 const suggestionSubmit = document.querySelector('#suggestion-submit');
 const suggestionsOutput = document.querySelector('#suggestions-output');
+const groupGuidance = 'Choose a course and create a group, or join an existing one.';
 
 async function responseError(response) {
   try {
@@ -35,8 +36,7 @@ function stopEditing() {
   courseSelect.disabled = false;
   courseSelect.value = '';
   groupSubmit.disabled = !courseSelect.value;
-  groupStatus.textContent = 'Choose a course and create a group, or join an existing one.';
-  groupStatus.className = 'status';
+  showStatus(groupStatus, groupGuidance);
 }
 
 async function loadCourses() {
@@ -58,10 +58,12 @@ async function loadCourses() {
       courseSelect.appendChild(option);
     });
     groupSubmit.disabled = true;
-    if (!courses.length) showStatus(groupStatus, 'No courses are available yet.', 'error-box');
+    if (!courses.length) return 'No courses are available yet.';
   } catch (error) {
     groupSubmit.disabled = true;
-    showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Courses could not be loaded. Please try again.', 'error-box');
+    const prompt = courseSelect.options[0];
+    if (prompt) prompt.textContent = 'Courses unavailable';
+    return (error instanceof TypeError ? '' : error.message) || 'Courses could not be loaded. Please try again.';
   }
 }
 
@@ -81,6 +83,7 @@ function editGroup(group) {
 async function removeGroup(group, button) {
   button.disabled = true;
   button.textContent = 'Deleting group…';
+  showStatus(groupStatus, button.textContent);
   try {
     const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}`, { method: 'DELETE', headers: { 'X-StudySync-Request': '1' } });
     if (!response.ok) throw new Error(await responseError(response));
@@ -97,6 +100,7 @@ async function removeGroup(group, button) {
 async function joinGroup(group, button) {
   button.disabled = true;
   button.textContent = 'Joining group…';
+  showStatus(groupStatus, button.textContent);
   try {
     const response = await fetch(`/api/groups/${encodeURIComponent(group.id)}/join`, { method: 'POST', headers: { 'X-StudySync-Request': '1' } });
     if (!response.ok) throw new Error(await responseError(response));
@@ -158,8 +162,8 @@ function renderGroups(groups) {
   });
 }
 
-async function loadGroups() {
-  groupsLoading.hidden = false;
+async function loadGroups({ initial = false } = {}) {
+  groupsLoading.hidden = initial;
   groupsEmpty.hidden = true;
   groupsError.hidden = true;
   try {
@@ -179,6 +183,7 @@ groupForm.addEventListener('submit', async (event) => {
   const formData = new FormData(groupForm);
   const groupId = groupForm.dataset.groupId;
   groupSubmit.disabled = true;
+  groupSubmit.textContent = groupId ? 'Saving group…' : 'Creating group…';
   showStatus(groupStatus, groupId ? 'Saving group changes…' : 'Creating group…');
   try {
     const response = await fetch(
@@ -201,6 +206,7 @@ groupForm.addEventListener('submit', async (event) => {
   } catch (error) {
     showStatus(groupStatus, (error instanceof TypeError ? '' : error.message) || 'Unable to save the group. Please try again.', 'error-box');
   } finally {
+    groupSubmit.textContent = groupForm.dataset.groupId ? 'Save group' : 'Create group';
     groupSubmit.disabled = !groupForm.dataset.groupId && !courseSelect.value;
   }
 });
@@ -246,5 +252,9 @@ suggestionForm.addEventListener('submit', async (event) => {
   }
 });
 
-loadCourses();
-loadGroups();
+const initialGroupStatus = groupStatus.textContent;
+Promise.all([loadCourses(), loadGroups({ initial: true })]).then(([courseError]) => {
+  if (groupStatus.textContent === initialGroupStatus) {
+    showStatus(groupStatus, courseError || groupGuidance, courseError ? 'error-box' : '');
+  }
+});

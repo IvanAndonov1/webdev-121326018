@@ -1,0 +1,181 @@
+# Review Exercise 5 security
+
+> Perform an independent adversarial code review for Exercise 5 of the Web Development course.
+>
+> Repository: danielgeorgiev10/webdev-121326029
+>
+> **Rules:**
+>
+> - Read the repository and record the exact HEAD commit.
+> - Do not modify code, install dependencies, commit, push, or access production data.
+> - Do not read or expose secrets from .env files.
+> - Do not invent findings or test results.
+> - Review existing functionality, not features planned for later exercises.
+> - Do not use any previous AI review reports. This must be an independent assessment.
+>
+> **Review areas:**
+>
+> 1. Authentication, authorization, sessions and cookies
+> 2. Database queries, constraints and test isolation
+> 3. REST API security and error handling
+> 4. MCP protocol and input validation
+> 5. Frontend security and accessibility
+> 6. Automated tests, coverage and CI/CD
+>
+> **For each finding report:**
+>
+> - Unique ID (C1, C2, etc.)
+> - Severity
+> - Exact file and line numbers
+> - Problem and impact
+> - Reproduction or verification procedure
+> - Evidence and limitations
+> - Verdict: Confirmed, Uncertain or False Positive
+> - Recommended fix
+>
+> Investigate at least four potential issues, but only report supported conclusions. Clearly distinguish static code findings from experimentally reproduced defects.
+>
+> Also report:
+>
+> - Findings investigated and rejected as false positives
+> - Areas that could not be verified
+> - Any independently discovered issues that automated checks might miss
+> - Commands executed and their results
+>
+> Return the complete report in your response. Do not edit any files.
+
+<details><summary>3 previous messages</summary>
+
+> I’ll record the local HEAD and review the committed source across all six areas. I’ll keep static findings separate from anything I can reproduce without changing files or accessing production data.
+>
+> The checkout has one application test file, and the MCP server still serves course lectures. I’ll run the existing MCP check and review what the application tests and CI actually verify without connecting to a database.
+>
+> <details><summary>Searched the web</summary>
+>
+> Searched the web for `site:modelcontextprotocol.io specification lifecycle version negotiation server supports requested protocol version ...`
+>
+> </details>
+</details>
+
+# Exercise 5 independent adversarial code review
+
+**Repository** `danielgeorgiev10/webdev-121326029`
+**Reviewed HEAD** `b403cdf232c3a9e64b123f641e45a607f1c84aca` on local `main`
+**Working tree** Clean before and after the review
+
+I confirmed eight findings by static inspection. The highest-priority issues are a login form that can put credentials in the URL when its script fails to load, and integration tests that write to whichever database the application is configured to use. The existing MCP checker passed **12/12** checks. That run verified the checker’s fixtures. None of the defects below was reproduced against a running application or database.
+
+The review covers the implemented sign-in, session, sign-out, upcoming-meetings, and lecture MCP functionality. I used the committed source and existing checker independently of previous AI reviews. I made no edits, installed no dependencies, read no `.env` files, and accessed no production data.
+
+## Confirmed findings
+
+### C1 — High — Login can put credentials in the URL
+
+**Location** `public/login.html:19–30`, `public/login.html:35`, `public/js/login.js:1–2`, `public/js/login.js:12–18`
+
+**Problem and impact.** The form has named email and password fields and omits both `method` and `action`. The script prevents native submission and sends JSON by POST. If it fails to load or execute, the browser defaults to GET against the login page, putting both fields in the request URL. Credentials can then persist in browser history or infrastructure that records URLs. [WHATWG HTML form submission rules](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html)
+
+**Verification and evidence.** Inspect the form attributes and confirm that the submit listener is the only code preventing native submission. A regression check can assert that the rendered form has a safe submission method even when scripts are unavailable. Browser behavior and logging were not tested.
+
+**Verdict** Confirmed · static. **Recommended fix.** Declare `method="post"` and an explicit action. If JavaScript is required, keep submission disabled until the handler is installed and display a clear message when scripts are unavailable.
+
+### C2 — High — Integration tests use the application’s database configuration
+
+**Location** `src/data/db.js:1–9`, `test/slice1.test.js:4–6`, `test/slice1.test.js:37–71`, `test/slice1.test.js:94–101`, `test/slice1.test.js:104–138`, `test/slice1.test.js:160–167`
+
+**Problem and impact.** The suite imports the application pool, which uses the inherited `DATABASE_URL` or the normal local `studygroups` database. It inserts users, groups, memberships, and meetings. Fixture inserts occur before the cleanup block, and cleanup errors are swallowed. Running the suite with a shared database configuration would write test data there, and a partial setup or cleanup failure can leave rows behind.
+
+**Verification and evidence.** Trace the test’s `db` import to `new Pool`, then compare the first inserts with the start of each `try` block. There is no test-only connection guard in that path. No database URL value was inspected and no database was contacted. The risk depends on how the suite is invoked. There is no evidence that a shared database was affected.
+
+**Verdict** Confirmed · static. **Recommended fix.** Provision a disposable test database with dedicated credentials, require explicit test configuration before loading the application, and use teardown that handles partial setup and surfaces cleanup errors.
+
+### C3 — Medium — Login failures expose internal errors and misclassify outages
+
+**Location** `src/routes/auth.js:5–24`, `src/routes/auth.js:27–35`, `src/routes/meetings.js:6–13`, `src/middleware/auth.js:4–23`, `src/services/authService.js:4–17`
+
+**Problem and impact.** Login checks whether credentials are truthy, then sends every caught exception to the client as `401` with the raw exception message. Logout and the meetings route return raw exception messages in `500` responses. Authentication middleware treats a session lookup failure like an invalid session. Clients can receive internal diagnostics, and a database outage can appear to users as a bad password or expired session.
+
+**Verification and evidence.** Follow a repository exception through each catch block. A regression test can stub a repository failure and assert a generic server-error response, then check separately that invalid credentials yield `401` and malformed fields yield `400`. Exact driver messages and HTTP responses were not observed.
+
+**Verdict** Confirmed · static. **Recommended fix.** Validate credential types and lengths before calling the service. Map invalid credentials, malformed input, and infrastructure failures to distinct responses. Keep exception details in sanitized server-side logs.
+
+### C4 — Medium — The browser redirects as though sign-out succeeded when it failed
+
+**Location** `public/js/meetings.js:78–85`, `src/routes/auth.js:27–35`, `src/services/authService.js:21–24`
+
+**Problem and impact.** The client redirects to the login page after any HTTP response and also on network rejection. The server clears the cookie only after it successfully finishes session deletion. If revocation fails or the request never reaches the server, the login page can give the impression that sign-out completed while a valid session remains. That matters on a shared device.
+
+**Verification and evidence.** Compare the client’s unconditional redirect with the server’s deletion-before-clear order. A frontend regression test can stub a failed logout response and assert that the user sees an actionable error. No browser or session replay was performed.
+
+**Verdict** Confirmed · static. **Recommended fix.** Redirect after a successful logout response. Show a retryable error for HTTP and network failures, and make the server’s cookie-clearing and revocation outcomes explicit.
+
+### C5 — Medium — Some invalid MCP requests receive no response
+
+**Location** `mcp-server/server.js:16–25`, `mcp-server/server.js:38–50`, `mcp-server/server.js:77–79`, `mcp-server/server.js:102–112`, `mcp-server/server.js:166–168`
+
+**Problem and impact.** The lecture tool advertises an argument schema, but dispatch dereferences `params` and `arguments` before validating the request. An exception there reaches a catch block that writes only to stderr. A client with an outstanding request can wait until its own timeout. The server also logs each whole input line before parsing it, so unexpected client-supplied text can end up in captured stderr.
+
+**Verification and evidence.** Trace argument access to the catch block and check for a stdout response on that path. The existing fixture at `mcp-server/messages.jsonl:6` covers an out-of-range lecture number with a well-formed `arguments` object. The passing checker run does not exercise the exception path.
+
+**Verdict** Confirmed · static. **Recommended fix.** Validate the JSON-RPC envelope and tool arguments before dispatch. Return an appropriate protocol error for malformed requests, preserve notification semantics, and log bounded metadata instead of raw input.
+
+### C6 — Medium — CI does not provision the database the integration tests need
+
+**Location** `.github/workflows/ci.yml:9–26`, `.github/workflows/ci.yml:69–94`, `package.json:9–13`, `src/data/db.js:1–5`, `test/slice1.test.js:37–44`, `src/data/schema.sql:4–15`
+
+**Problem and impact.** The test and coverage jobs install packages and invoke the suite, but neither configures PostgreSQL, sets a test connection string, nor applies the schema. The suite needs an initialized database for its first fixture insert. A clean runner following the committed workflow has no configured path to that prerequisite.
+
+**Verification and evidence.** Read the test and coverage job setup through their first test invocation. The committed workflow does contain coverage thresholds, including the fallback service branch gate. This finding concerns database setup. No hosted run or measured coverage result was inspected.
+
+**Verdict** Confirmed · static. **Recommended fix.** Give both jobs an explicitly configured disposable PostgreSQL service, wait for readiness, and apply the schema before running their existing commands.
+
+### C7 — Medium — Meeting tests can pass when the authorization filter is broken
+
+**Location** `src/data/meetingRepo.js:11–19`, `test/slice1.test.js:28–35`, `test/slice1.test.js:37–93`, `test/slice1.test.js:104–158`
+
+**Problem and impact.** The API tests seed one eligible meeting and check that it is present, then check that a deleted meeting disappears. They never require another user’s meetings, inactive memberships, or past meetings to be excluded. A regression in the query could expose another group’s meeting time and location while the current assertions still pass. The unauthenticated test covers the HTML page, while the API’s unauthenticated response is unasserted.
+
+**Verification and evidence.** Compare the query’s membership and time predicates with the fixtures and assertions. The positive assertions allow extra returned rows. The committed query does enforce the filters today. No source mutation or test run was used to evaluate the gap.
+
+**Verdict** Confirmed · static test gap. **Recommended fix.** Seed meetings for a separate user and group, pending or declined memberships, and a past meeting. Assert the exact returned IDs and separately assert `401` for an unauthenticated API request.
+
+### C8 — Low — Sign-in errors lack an accessible announcement
+
+**Location** `public/login.html:17–30`, `public/js/login.js:8–9`, `public/js/login.js:28–30`, `public/css/style.css:163–171`
+
+**Problem and impact.** The error is written into a plain `div` that starts hidden. The handler makes it visible without moving focus or updating a designated live region. A screen-reader user can miss the feedback while focus remains on the submit button.
+
+**Verification and evidence.** Inspect the error container for announcement semantics and trace the catch handler for focus management. The markup and script confirm the omission. Behavior on specific browser and assistive-technology combinations was not measured.
+
+**Verdict** Confirmed · static. **Recommended fix.** Keep an accessible live region in the DOM before submission and update its text on failure. Associate field-specific messages with their inputs when applicable.
+
+## Investigated and rejected
+
+| ID | Suspected issue | Verdict | Verification and evidence |
+|---|---|---|---|
+| C9 | SQL injection in sign-in, session lookup, or meeting lookup | **False Positive · static** | `src/data/userRepo.js:3–25` and `src/data/meetingRepo.js:3–19` use fixed query text and bound parameters. Weak request validation is a separate issue covered by C3. |
+| C10 | An API caller can select another student’s upcoming meetings by changing a request parameter | **False Positive · static** | `src/routes/meetings.js:6–10` takes the user ID from the authenticated session. `src/middleware/auth.js:4–17` attaches that session, and `src/data/meetingRepo.js:11–19` filters by its user ID and active membership. |
+| C11 | Stored XSS through the normal rendering of a meeting group name or location | **False Positive · static** | Both fields pass through `escapeHtml` before entering HTML text positions in `public/js/meetings.js:54–75`. This conclusion applies to those two fields and their current rendering context. |
+| C12 | MCP exposes study-group records without applying HTTP authorization | **False Positive · static and checker-backed** | `package.json:9–13` starts the lecture server. Its registry and call handlers read lecture fixtures only (`mcp-server/server.js:11–36`, `:77–130`). The study-group tools described in the spec are outside the implemented review scope. |
+
+The most consequential issues automated checks can miss are the browser’s native login fallback, sign-out failure feedback, and the difference between proving that an eligible meeting appears and proving that ineligible meetings stay private. The MCP run likewise shows that the fixture paths work while leaving the exception path in C5 untested.
+
+## Areas not verified
+
+- Live PostgreSQL constraints, query plans, fixture cleanup, and behavior under concurrent requests. The schema declares UUID keys, foreign keys, a membership-status check, and uniqueness for each user/group pair. These were inspected from SQL source.
+- Browser behavior for cookie flags, expiry, sign-out, and credential handling when scripts fail, plus mobile layout, keyboard navigation, and screen-reader announcements. The login cookie’s `HttpOnly`, `SameSite=Strict`, expiry, and production-conditional `Secure` settings are visible in `src/routes/auth.js:14–19`.
+- Actual application test results, coverage percentages, hosted CI outcomes, deployment TLS and proxy settings, and upstream rate limiting.
+- Full MCP interoperability. The checker uses one fixed initialization version (`mcp-server/messages.jsonl:2`), and the server echoes the requested version (`mcp-server/server.js:45–51`). The run does not establish compatibility with other clients or revisions.
+
+## Commands executed and results
+
+| Command | Result |
+|---|---|
+| `git rev-parse HEAD`, `git rev-parse --symbolic-full-name HEAD`, `git status --short` | Recorded the full commit and `refs/heads/main`. Status was empty before and after. |
+| `git ls-tree -r --name-only HEAD`, targeted `git show HEAD:<path>`, and `git grep -n … HEAD -- <paths>` | Inspected committed application source, schema, frontend, tests, CI, MCP, and relevant course requirements with line numbers. |
+| `git config --get remote.origin.url` | Local `origin` points to the requested GitHub repository. The remote branch tip was not checked. |
+| `git diff --name-only HEAD -- <reviewed paths>` | No differences in the reviewed working-tree files. |
+| `node --version`, `Test-Path node_modules` | Node `v22.18.0`. No local `node_modules` directory. |
+| `node --check <file>` for each tracked JavaScript or MJS file under `src`, `public/js`, `test`, and `mcp-server` | All 14 syntax checks passed. |
+| `node mcp-server/check.mjs -- node mcp-server/server.js` | **12/12 passed**, exit code `0`. |
+| `npm test` and coverage | Not run. Dependencies were absent, and the committed test setup does not establish an isolated database. |

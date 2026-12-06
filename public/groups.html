@@ -26,6 +26,7 @@
     <main class="page-shell">
       <form id="group-form" class="card">
         <h2 id="group-form-title">Create a study group</h2>
+        <p id="group-status" class="status" role="status">Loading courses and study groups…</p>
         <label for="group-name">Group name</label>
         <input id="group-name" name="name" type="text" maxlength="120" required />
 
@@ -41,12 +42,13 @@
           <button id="group-submit" type="submit" disabled>Create group</button>
           <button id="group-edit-cancel" class="secondary-button" type="button" hidden>Cancel edit</button>
         </div>
-        <p id="group-status" class="status" role="status">Choose a course and create a group, or join an existing one.</p>
       </form>
 
       <section aria-labelledby="groups-heading">
         <h2 id="groups-heading">Browse study groups</h2>
-        <p id="groups-loading" class="status" role="status">Loading study groups…</p>
+        <div role="status">
+          <p id="groups-loading" class="status" hidden>Loading study groups…</p>
+        </div>
         <p id="groups-empty" class="empty-state" hidden>No study groups yet. Create one to start studying together.</p>
         <p id="groups-error" class="status error-box" role="alert" hidden></p>
         <ul id="groups-list" class="list-reset" aria-live="polite"></ul>
@@ -56,8 +58,8 @@
         <h2 id="suggestions-heading">Study suggestion</h2>
         <form id="suggestion-form">
           <label for="suggestion-topic">Topic or goal</label>
-          <input id="suggestion-topic" name="topic" maxlength="200" />
-          <p class="muted">Your topic and study goal are sent to the configured AI provider. Do not enter personal or sensitive information.</p>
+          <input id="suggestion-topic" name="topic" maxlength="200" aria-describedby="suggestion-privacy" />
+          <p id="suggestion-privacy" class="muted">Your topic and study goal are sent to the configured AI provider. Do not enter personal or sensitive information.</p>
           <button id="suggestion-submit" type="submit">Get suggestion</button>
         </form>
         <div id="suggestions-output" class="demo-box" aria-live="polite">

@@ -1,5 +1,7 @@
 # Defence notes
 
+> Draft only: the project owner must confirm the explanations and personal statements below before using them in the defence. The final section requires the student's own answer.
+
 ## What it does
 
 StudySync lets students sign in, find course-based study groups, and join groups or manage ones they own. Group owners can schedule sessions, members can view upcoming sessions, and students can request optional AI study suggestions.
@@ -66,12 +68,12 @@ StudySync lets students sign in, find course-based study groups, and join groups
 
 1. **High — database restore is unverified.** Render code rollback cannot recover lost Neon records or undo an incompatible schema migration. Restore a backup to an isolated database and verify representative data and application compatibility before relying on recovery.
 2. **High — model data handling and billing are unconfirmed.** Even bounded topic or goal text can contain sensitive data. Confirm the active provider tier, retention and billing settings, check operational quotas and spending alerts, and disable hosted suggestions if those terms are unsuitable.
-3. **Medium — screen-reader verification and loading-space reservation remain open.** Chromium measurements covered the three target widths, rendered contrast, touch targets, and accessible names. Confirm spoken field labels and status announcements with a screen reader. The Sessions list still needs a dedicated layout-shift measurement. See [the UI checklist](docs/UI.md).
+3. **Medium — spoken announcements and measured layout shift.** Chromium and axe-core verified accessible input labels. The six Codespaces loading-paint samples met the approximately 100 ms target on the local frontend with intercepted API responses. No human screen-reader listening test was performed. The Sessions panel reserves space, with a layout-shift measurement still open. See [the UI checklist](docs/UI.md).
 4. **Medium — live authorization remains partly unverified.** Automated coverage rejects unauthorized users, but no separate live two-account production deletion check was recorded. Use dedicated accounts and disposable groups to verify the deployed behavior and resulting data.
 5. **Medium — MCP trust depends on launch mode.** Legacy arguments can appear in client histories. A misconfigured launcher could hand an authenticated user's process to another caller. Prefer isolated process binding where clients support it, audit launcher authentication and stdio access, and plan legacy migration based on client requirements.
 6. **Lower — mixed boundaries and onboarding.** Direct database calls in some read routes leave service boundaries inconsistent. Move policy-bearing reads into shared services when needed. Hosted local password access requires account provisioning, so production onboarding depends on Google or an approved provisioning path.
 
-R1–R6 are implemented fixes. The assigned peer-project review remains outstanding, as recorded in [REVIEW.md](REVIEW.md#6-my-assigned-peer-project-review-pending).
+R1–R6 are implemented fixes. Both reviews of Daniel’s project and their evidence are recorded in [REVIEW.md](REVIEW.md#6-peer-project-review--studygroups-daniel-georgiev). Formal course assignment remains unverified.
 
 ## The thing in this repository I did not write and cannot explain
 

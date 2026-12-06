@@ -6,7 +6,7 @@ StudySync is deployed on Render with Neon PostgreSQL. The project owner has repo
 
 Open [StudySync on Render](https://webdev-121326018.onrender.com) to view the sign-in page. The [health endpoint](https://webdev-121326018.onrender.com/health) should return HTTP 200 with `{"status":"ok","db":"ok"}` when PostgreSQL is ready.
 
-**How I checked:** the December 4, 2026 audit ran `node checks/ex4.mjs` from the workspace. Its HTTPS health, HTML, and title checks passed. A direct health request returned `{"status":"ok","db":"ok"}`. Earlier workspace requests had encountered a DNS error.
+**How I checked:** The project owner reported that the December 6 Codespaces Exercise 4 run passed all 34 checks, including the Render health endpoint, sign-in page, and page title. An earlier sandbox run could not resolve the Render hostname. The December 4 audit also recorded a direct health response of `{"status":"ok","db":"ok"}`.
 
 ## 2. Environment variables
 
@@ -123,12 +123,28 @@ The navigation recorded 3 requests including the document and 0 API requests. Th
 |---|---|---|
 | **High — database restore rehearsal** | Open | The project owner reports a successful Render rollback in 11.3 seconds, followed by restoration to the intended application version. A Neon database backup/restore rehearsal remains unverified. |
 | **High — model data handling and billing** | Open | Confirm the active provider tier and data-handling settings. The owner verified model output. |
-| **Medium — browser and accessibility checks** | Partially verified | Chromium verified responsive layout, rendered contrast, touch targets, and all 11 accessible input names. The project owner previously completed a keyboard-only workflow. A human screen-reader pass and repeatable first-render loading timing remain open. |
-| **Medium — Sessions loading-space reservation** | Partially verified | The project owner observed stable loading. The audit moved the selected-group loading indicator next to the selector and captured the current error message. The Sessions list still needs a layout shift measurement of its reserved footprint. |
+| **Medium — browser and accessibility checks** | Checklist evidence complete | Chromium verified responsive layout, rendered contrast, touch targets, and all 11 accessible input names. Axe-core found no missing labels. The project owner completed a keyboard-only workflow. In Codespaces, all six initial loading samples met the approximately 100 ms target at 380 × 800 with intercepted API responses. Spoken screen-reader announcements were not directly tested. See the [UI checklist](docs/UI.md). |
+| **Medium — Sessions loading-space reservation** | Partially verified | The project owner observed stable loading. The audit moved the selected-group loading indicator next to the selector and captured the current error message. The Sessions panel and upcoming list now reserve minimum space in CSS. The updated footprint still needs a browser layout-shift measurement. |
 | **Medium — live two-account authorization check** | Open | Code review and automated tests cover unauthenticated `401` responses and ownership-based deletion, including rejection of another user's deletion attempt. A separate live two-account deletion test was not performed because a second production test account was unavailable. |
 | **Medium — local account onboarding** | Open | Google sign-in is the self-service path for new users. Local accounts require provisioning. |
 
-**How I checked:** compared supplied evidence, the owner’s verification summary, and the working-tree frontend against the Exercise 4 requirements.
+### December 6 Codespaces verification
+
+The project owner reported the following results from the normal Codespaces Bash terminal with the dedicated PostgreSQL test database running.
+
+| Check | Result |
+| --- | --- |
+| Exercise 2 | 32/32 passed |
+| Exercise 3 | 18/18 passed |
+| Exercise 4 | 34/34 passed |
+| Exercise 5 | 16/16 passed |
+| Project checker | 7/7 passed |
+| `npm test` | 114/114 passed |
+| Service coverage | 100% lines, branches, and functions. All three gates passed. |
+| Overall line coverage | 99.88%. The 80% gate passed. |
+| MCP conformance | 12/12 passed |
+
+The [local test instructions](README.md#local-test-database-and-verification) reproduce the database setup with PostgreSQL 16 on loopback port 55432. Earlier sandbox attempts were limited by local Docker, network and process access. Those attempts are recorded in the [verification log](AGENT_LOG.md#2026-12-06--local-test-reproduction-and-peer-review).
 
 ## 8. Model feature
 
@@ -146,4 +162,4 @@ The service has a five-second timeout and falls back on missing keys, provider e
 
 The original Exercise 1 lecture MCP server remains separate. StudySync project tools call the shared services using an identity bound by a trusted launcher through `MCP_STDIO_USER_ID` or resolved from configured legacy bearer mappings. MCP runs locally over stdio. The web container requires none of the MCP identity settings.
 
-**How I checked:** the Exercise 1 protocol conformance checker passed 12/12; Exercise 3 MCP integration checks passed 18/18. No public MCP endpoint or production token was created.
+**How I checked:** The project owner reported 12/12 for MCP conformance and 18/18 for the Exercise 3 checker in the December 6 Codespaces run. The web deployment has no public MCP endpoint.
