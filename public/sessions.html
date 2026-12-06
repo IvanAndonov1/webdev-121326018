@@ -21,7 +21,7 @@
     </header>
 
     <main class="page-shell">
-      <section class="card">
+      <section class="card sessions-workspace">
         <p id="groups-loading" class="status" role="status">Loading your study groups…</p>
         <p id="groups-empty" class="empty-state" hidden>
           Join a study group before viewing or scheduling its sessions.
@@ -32,7 +32,9 @@
         <div id="session-workspace" hidden>
           <div class="session-group-header">
             <label for="selected-group">Study group</label>
-            <p id="sessions-loading" class="status" role="status" hidden>Loading sessions…</p>
+            <div role="status">
+              <p id="sessions-loading" class="status" hidden>Loading sessions…</p>
+            </div>
           </div>
           <select id="selected-group" name="groupId"></select>
           <p id="owner-guidance" class="demo-box" hidden>
@@ -61,7 +63,7 @@
               <p id="session-status" class="status" role="status">Choose a group to get started.</p>
             </form>
 
-            <section aria-labelledby="upcoming-title">
+            <section class="upcoming-sessions" aria-labelledby="upcoming-title">
               <h2 id="upcoming-title">Upcoming sessions</h2>
               <p id="sessions-empty" class="empty-state" hidden>No upcoming sessions for this group yet.</p>
               <p id="sessions-error" class="status error-box" role="alert" hidden></p>
